@@ -15,7 +15,8 @@ API RESTful para el sistema de gestión **MCMatias**, desarrollada con **Django 
 - **Reportes**: **openpyxl** (Excel) y **reportlab** (PDF)
 - **Filtros**: **SearchFilter** de DRF para búsquedas 100% server-side
 - **Variables de Entorno**: `python-dotenv` (carga automática de `backend/.env`)
-- **Producción (VPS)**: `gunicorn` + `nginx`
+- **Archivos Estáticos**: **WhiteNoise** (`CompressedStaticFilesStorage`)
+- **Producción**: **Dokploy** (Railpack + Gunicorn + Traefik + Volume Mounts) o VPS (`gunicorn` + `nginx`)
 
 ## 📂 Estructura del Proyecto
 
@@ -30,9 +31,11 @@ backend/
 │   └── urls.py              # Rutas de API con DefaultRouter
 ├── config/
 │   ├── __init__.py          # Carga opcional de pymysql
-│   ├── settings.py          # Configuración global (PostgreSQL via DATABASE_URL, JWT, CORS, TZ)
-│   └── urls.py              # URLs principales
-├── instrucciones/           # Guías de setup, despliegue y endpoints
+│   ├── settings.py          # Configuración global (PostgreSQL via DATABASE_URL, WhiteNoise, JWT, CORS/CSRF, TZ)
+│   └── urls.py              # URLs principales (incluye servicio de /media/ en producción)
+├── docs/
+│   └── guia_deploy_dokploy.md # Guía oficial de despliegue en Dokploy
+├── instrucciones/           # Guías de setup, VPS/cPanel y endpoints
 ├── logs/                    # Logs de Gunicorn
 ├── media/uploads/           # Imágenes subidas
 ├── gunicorn.conf.py
@@ -49,9 +52,12 @@ DEBUG=True
 SECRET_KEY=una_clave_larga_y_secreta
 
 DATABASE_URL=postgres://postgres:tu_password@localhost:5432/mcmatias
+DB_SSL_REQUIRE=False
 
 # Lista separada por comas, sin espacios
 ALLOWED_HOSTS=127.0.0.1,localhost,0.0.0.0,172.21.29.251
+CORS_ALLOW_ALL_ORIGINS=True
+CSRF_TRUSTED_ORIGINS=https://api.tudominio.com
 ```
 
 > Si no se define `DATABASE_URL`, `settings.py` mantiene el fallback a variables `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`.
@@ -132,6 +138,10 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
   - `RolViewSet` restringido a solo lectura (`ReadOnlyModelViewSet`).
   - `UsuarioViewSet` con `SearchFilter` en `nombre_apellido` y `correo_electronico`.
 
+- **Preparación y Guía de Despliegue en Dokploy**:
+  - Guía completa en [docs/guia_deploy_dokploy.md](docs/guia_deploy_dokploy.md) (Railpack, `Run Command`, PostgreSQL interno, Volume Mount `/app/media`, Traefik + HTTPS).
+  - Integración de **WhiteNoise** (`whitenoise==6.12.0`), `STATIC_ROOT`, servicio de `/media/` en `DEBUG=False`, `DB_SSL_REQUIRE`, `CORS_ALLOW_ALL_ORIGINS` y `CSRF_TRUSTED_ORIGINS`.
+
 ## 📚 Documentación Interactiva (Swagger)
 
 Con el servidor corriendo en el puerto `8001`:
@@ -139,5 +149,6 @@ Con el servidor corriendo en el puerto `8001`:
 
 ## ☁️ Despliegue en Producción
 
+- **Dokploy (Recomendado — Railpack + PostgreSQL + Volume Mounts)**: ver [docs/guia_deploy_dokploy.md](docs/guia_deploy_dokploy.md)
 - **VPS (Linux) con Gunicorn + Nginx + Systemd**: ver `instrucciones/setup_guide_vps.md`
 - **cPanel**: ver `instrucciones/deployment_cpanel.md`

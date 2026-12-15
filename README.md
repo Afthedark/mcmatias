@@ -68,6 +68,7 @@ Sistema completo de gestión empresarial multi-sucursal para control de producto
 - **Python 3.10+** / **Django 6.0.1** / **Django REST Framework 3.16.1**
 - **PostgreSQL** (`psycopg[binary]`, `dj-database-url`) con zona horaria `America/La_Paz` (Bolivia)
 - **SimpleJWT** (autenticación JWT)
+- **WhiteNoise** + **Gunicorn** (archivos estáticos y servidor WSGI listos para **Dokploy**)
 - **Pillow** (imágenes), **openpyxl** (Excel), **reportlab** (PDF)
 - **drf-spectacular** (documentación OpenAPI / Swagger UI)
 
@@ -91,7 +92,8 @@ mcmatias/
 ├── backend/                        # API REST con Django + PostgreSQL
 │   ├── api/                        # Modelos, ViewSets, Serializers, Migraciones, Reportes
 │   ├── config/                     # Configuración Django (settings, urls, wsgi/asgi)
-│   ├── instrucciones/              # Guías de setup, despliegue y endpoints
+│   ├── docs/                       # Guías de despliegue (Dokploy)
+│   ├── instrucciones/              # Guías de setup, VPS/cPanel y endpoints
 │   ├── media/uploads/              # Imágenes de productos y servicios técnicos
 │   ├── readme_backend.md           # Documentación detallada del backend
 │   └── requirements.txt            # Dependencias Python
@@ -186,6 +188,7 @@ mcmatias/
 ## 📚 Documentación
 
 - **[Backend README](backend/readme_backend.md)** - Guía técnica, RBAC, PostgreSQL y endpoints
+- **[Guía de Despliegue en Dokploy](backend/docs/guia_deploy_dokploy.md)** - Despliegue del backend en Dokploy (Railpack, PostgreSQL, WhiteNoise y Volume Mounts)
 - **[Frontend README](frontend/README.md)** - Arquitectura Feature-Based, módulos y scripts
 - **[Endpoints API](backend/instrucciones/endpoints.md)** - Ejemplos de peticiones
 - **Swagger UI**: `http://127.0.0.1:8001/api/schema/swagger-ui/`
