@@ -1,0 +1,112 @@
+# Frontend SPA - MCMatias
+
+Interfaz moderna de **MCMatias** construida con **React 19**, **Vite 8**, **TypeScript**, **Tailwind CSS v4**, **Axios**, **SweetAlert2**, **Lucide React** y **Chart.js**, siguiendo una arquitectura **Feature-Based** con estética AdminLTE y soporte completo para modo claro/oscuro.
+
+> La versión anterior del frontend (HTML/Bootstrap 5/JS Vanilla) se mantiene archivada como referencia en `../frontend_old/`.
+
+---
+
+## 🛠 Stack Tecnológico
+
+- **React 19** + **TypeScript** (configuración estricta: `verbatimModuleSyntax`, `erasableSyntaxOnly`)
+- **Vite 8** con alias `@/` apuntando a `src/`
+- **Tailwind CSS v4** (`@tailwindcss/vite`, variante `dark` por clase)
+- **React Router** (rutas protegidas por autenticación y RBAC)
+- **Axios** (interceptores JWT con refresh automático en cola ante `401`)
+- **Lucide React** (iconos), **SweetAlert2** (alertas y confirmaciones), **Chart.js** (gráficos del Dashboard)
+
+---
+
+## 📂 Arquitectura Feature-Based
+
+```
+frontend/src/
+├── app/
+│   └── router.tsx                  # Definición de rutas, RBAC y redirecciones
+├── layouts/
+│   └── AdminLayout/                # Layout principal estilo AdminLTE
+│       ├── AdminLayout.tsx
+│       ├── Sidebar.tsx
+│       ├── Header.tsx              # Breadcrumb, sucursal, tema oscuro y menú de Perfil/Ajustes
+│       ├── Footer.tsx
+│       └── sidebarConfig.ts        # Menú dinámico filtrado por rol
+├── shared/
+│   ├── api/axiosClient.ts          # Instancia Axios + refresh token JWT
+│   ├── components/                 # Pagination, Loader, CameraCaptureModal, ComingSoonPage
+│   ├── context/ThemeContext.tsx    # Estado global de modo claro/oscuro
+│   ├── rbac/permissions.ts         # Matriz de permisos por numero_rol (1..5)
+│   └── utils/                      # alerts.ts (SweetAlert2), formatters.ts (Bs, America/La_Paz)
+└── features/
+    ├── auth/                       # Login, AuthContext, ProtectedRoute, UnauthorizedPage
+    ├── dashboard/                  # 4 KPIs, 4 gráficos Chart.js (Día/Mes), últimas operaciones
+    ├── profile/                    # Modal de Perfil y Ajustes (usuario, contraseña, sucursal)
+    ├── productos/                  # Productos e Inventario unificado (stock ilimitado, fotos/cámara)
+    ├── categorias/                 # Categorías de Productos y Categorías de Servicios
+    ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas imprimibles
+    ├── servicios_tecnicos/         # Formulario 4 pasos, 3 fotos/cámara, pagos Mixtos, boletas
+    ├── clientes/                   # CRUD con búsqueda server-side y soft delete
+    ├── sucursales/                 # CRUD con búsqueda server-side y soft delete
+    └── usuarios/                   # Usuarios y Roles unificado (roles en solo lectura)
+```
+
+---
+
+## 📦 Módulos y Rutas
+
+| Ruta | Módulo | Estado |
+|---|---|---|
+| `/login` | Inicio de Sesión | ✅ Implementado |
+| `/dashboard` | Dashboard (KPIs + Gráficos) | ✅ Implementado |
+| `/productos` | Productos e Inventario (unificado; `/inventario` redirige aquí) | ✅ Implementado |
+| `/categorias-productos` | Categorías de Productos | ✅ Implementado |
+| `/ventas` | Ventas / Punto de Venta (POS) | ✅ Implementado |
+| `/boleta-ventas/:id` | Impresión de Boleta de Venta (80mm / A4 / 21×9 cm) | ✅ Implementado |
+| `/servicios-tecnicos` | Servicios Técnicos | ✅ Implementado |
+| `/boleta-servicio/:id` | Impresión de Boleta de Servicio (80mm / A4 / 21.5×9 cm) | ✅ Implementado |
+| `/categorias-servicios` | Categorías de Servicios Técnicos | ✅ Implementado |
+| `/clientes` | Clientes | ✅ Implementado |
+| `/sucursales` | Sucursales | ✅ Implementado |
+| `/usuarios` | Usuarios y Roles (unificado; `/roles` redirige aquí) | ✅ Implementado |
+| `/reportes-servicios` | Reportes de Servicios Técnicos | 🚧 Pendiente |
+| `/reportes-ventas` | Reportes de Ventas | 🚧 Pendiente |
+
+---
+
+## ⚙️ Variables de Entorno
+
+Crea o edita `frontend/.env`:
+
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8001/api
+```
+
+Para acceder desde otros dispositivos en tu red local, reemplaza `127.0.0.1` por la IP local del equipo donde corre el backend Django (`runserver 0.0.0.0:8001`).
+
+---
+
+## 🚀 Scripts Disponibles
+
+```bash
+# Instalar dependencias
+npm install
+
+# Servidor de desarrollo (Vite HMR)
+npm run dev
+
+# Validación de tipos TypeScript + build de producción
+npm run build
+
+# Previsualizar build de producción
+npm run preview
+
+# Linter
+npm run lint
+```
+
+---
+
+## 🧭 Convenciones Clave del Proyecto
+
+- **Búsqueda 100% Backend**: Todos los listados buscan mediante `?search=` contra la API con debounce de `300ms` y cancelación con `AbortController`.
+- **Soft Delete Uniforme**: Productos, Categorías, Clientes, Sucursales y Usuarios usan desactivación lógica (`activo = false`) con opción de mostrar inactivos y reactivar. Ventas y Servicios Técnicos usan anulación lógica con motivo.
+- **Pagos Flexibles**: Tanto Ventas como Servicios Técnicos soportan **Efectivo**, **QR** y **Pago Mixto** con cálculo automático del saldo restante.

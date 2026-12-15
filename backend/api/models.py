@@ -179,6 +179,7 @@ class Producto(models.Model):
     precio_compra = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
     foto_producto = models.ImageField(upload_to='uploads/images/', blank=True, null=True)
+    stock_ilimitado = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -209,6 +210,7 @@ class Venta(models.Model):
     METODO_PAGO_CHOICES = [
         ('Efectivo', 'Efectivo'),
         ('QR', 'QR'),
+        ('Mixto', 'Mixto'),
     ]
     ESTADO_CHOICES = [
         ('Completada', 'Completada'),
@@ -222,6 +224,8 @@ class Venta(models.Model):
     fecha_venta = models.DateTimeField(auto_now_add=True)
     total_venta = models.DecimalField(max_digits=10, decimal_places=2)
     tipo_pago = models.CharField(max_length=20, choices=METODO_PAGO_CHOICES, default='Efectivo')
+    monto_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
+    monto_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     # Campos para anulación
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='Completada')
     motivo_anulacion = models.TextField(blank=True, null=True)
@@ -273,6 +277,11 @@ class DetalleVenta(models.Model):
 
 # 10. Tabla de Servicios Técnicos
 class ServicioTecnico(models.Model):
+    METODO_PAGO_CHOICES = [
+        ('Efectivo', 'Efectivo'),
+        ('QR', 'QR'),
+        ('Mixto', 'Mixto'),
+    ]
     ESTADO_CHOICES = [
         ('En Reparación', 'En Reparación'),
         ('Para Retirar', 'Para Retirar'),
@@ -292,6 +301,10 @@ class ServicioTecnico(models.Model):
     costo_estimado = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     adelanto = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     saldo = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
+    # Método de pago (Efectivo, QR o Mixto)
+    tipo_pago = models.CharField(max_length=20, choices=METODO_PAGO_CHOICES, default='Efectivo')
+    monto_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
+    monto_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     # Fechas y estado
     fecha_inicio = models.DateTimeField(auto_now_add=True)
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='En Reparación')

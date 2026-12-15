@@ -1,55 +1,59 @@
 # 🏪 MCMatias - Sistema de Gestión Integral
 
-Sistema completo de gestión empresarial para control de inventario, ventas, clientes y servicios técnicos. Desarrollado con Django REST Framework (backend) y JavaScript Vanilla (frontend).
+Sistema completo de gestión empresarial multi-sucursal para control de productos e inventario, punto de venta (POS), servicios técnicos, clientes, sucursales y usuarios. Desarrollado con **Django REST Framework + PostgreSQL** (backend) y **React + Vite + TypeScript + Tailwind CSS v4** con arquitectura **Feature-Based** (frontend).
 
 ---
 
 ## 📋 Descripción
 
-**MCMatias** es una solución integral diseñada para empresas que requieren gestionar múltiples sucursales, controlar inventarios, registrar ventas y administrar servicios técnicos. El sistema está construido con una arquitectura moderna y escalable que separa completamente el backend (API REST) del frontend (MPA - Multi-Page Application).
+**MCMatias** es una solución integral diseñada para empresas con múltiples sucursales que requieren gestionar catálogo e inventario, registrar ventas con pagos combinados y administrar órdenes de servicio técnico con emisión de boletas. La arquitectura desacopla completamente la API REST del cliente SPA moderno (el frontend legado en HTML/Bootstrap/JS Vanilla se conserva como referencia en `frontend_old/`).
 
 ---
 
 ## ✨ Características Principales
 
-### 🔐 Autenticación y Seguridad
-- **JWT (JSON Web Tokens)** para autenticación segura
-- Gestión de perfiles de usuario con actualización de datos
-- Protección de rutas y endpoints
-- Tokens de acceso (60 min) y refresh (1 día)
+### 🔐 Autenticación, Perfil y Seguridad (RBAC)
+- **JWT (JSON Web Tokens)** con refresh automático en cola ante respuestas `401`.
+- **5 roles fijos del sistema** (`numero_rol` 1 a 5) con aislamiento multi-sucursal en backend y control de rutas/acciones en frontend:
+  1. **Super Administrador** (acceso global a todas las sucursales)
+  2. **Administrador** (gestión completa de su sucursal)
+  3. **Técnico** (servicios técnicos y clientes)
+  4. **Cajero** (ventas, servicios técnicos, productos y clientes)
+  5. **Técnico y Cajero** (operación combinada)
+- **Modal de Perfil y Ajustes** accesible desde el Header (actualización de datos personales, contraseña y configuración de sucursal).
+- **Tema Claro / Oscuro** persistente en toda la interfaz estilo AdminLTE.
 
-### 📦 Gestión de Inventario
-- Catálogo centralizado de productos con imágenes
-- Control de stock por sucursal con paginación
-- **Paginación**: 10 items por página en todos los módulos
-- Categorización dual: Productos y Servicios Técnicos
-- Soporte para imágenes de productos
+### 📊 Dashboard
+- Tarjetas KPI en tiempo real (ventas, servicios técnicos, ingresos y actividad).
+- **4 gráficos interactivos con Chart.js** con selector de vista **Día / Mes**.
+- Tablas de últimas ventas y últimos servicios técnicos.
 
-### 💰 Gestión de Clientes
-- Base de datos de clientes con **búsqueda server-side**
-- Búsqueda en múltiples campos: nombre, CI, celular, email
-- Paginación 10/página con contador
-- Actualizaciones parciales con PATCH
+### 📦 Productos e Inventario (Unificado)
+- Módulo unificado de **Productos e Inventario** con asignación automática a la sucursal del usuario.
+- Búsqueda 100% **server-side** (nombre, código de barras, descripción) con debounce y paginación.
+- Control de stock por sucursal y opción de **Stock ilimitado** (`stock_ilimitado`).
+- Carga de fotografía desde archivo o **cámara integrada**, más opción para **quitar foto** de productos existentes.
+- Soft delete (desactivar) y reactivación con validación de stock.
 
-### 🏪 Módulos de Configuración
-- **Categorías**: Implementación dual-table independiente
-  - Tabla separada para Productos (con búsqueda)
-  - Tabla separada para Servicios (con búsqueda independiente)
-  - Paginación y estado independiente por tabla
-- **Productos**: CRUD completo con upload de imágenes
-- **Inventario**: Multi-sucursal con paginación
-- **Usuarios** y **Roles**: Gestión completa
+### 🛒 Punto de Venta (Ventas / POS)
+- Interfaz POS en 2 paneles con pasos numerados (1. Cliente, 2. Productos, 3. Pago).
+- Stock en tiempo real por sucursal (con badge `∞ Ilimitado` y filtro `Solo con stock`).
+- Métodos de pago: **Efectivo**, **QR** y **Pago Mixto** (Efectivo + QR con cálculo automático de saldo restante) + calculadora de cambio.
+- Numeración anual automática (`VTA-YYYY-XXXXX`), descuento automático de inventario y anulación con restauración de stock.
+- **Boletas imprimibles** en formatos **80mm**, **A4** y **21×9 cm** (`/boleta-ventas/:id`).
 
 ### 🔧 Servicios Técnicos
-- Órdenes de reparación y mantenimiento
-- Seguimiento de estados (En Reparación, Para Retirar, Entregado)
-- Registro fotográfico del problema
-- Asignación por sucursal y técnico
+- Registro de órdenes en formulario de **4 pasos** con hasta **3 fotografías** (archivo o cámara).
+- Estados: `En Reparación`, `Para Retirar`, `Entregado` y `Anulado`.
+- Pagos en **Efectivo**, **QR** o **Pago Mixto**, con soporte de adelantos y saldo pendiente.
+- Filtro `Todos` / `Mis Servicios` según rol, búsqueda server-side y numeración automática (`ST-YYYY-XXXXX`).
+- **Boletas imprimibles** en formatos **80mm**, **A4** y **21.5×9 cm** (`/boleta-servicio/:id`).
 
-### 🏢 Multi-Sucursal
-- Gestión de múltiples puntos de venta
-- Inventario independiente por sucursal
-- Usuarios asignados a sucursales específicas
+### 🏷️ Categorías, 👥 Clientes, 🏢 Sucursales y 👤 Usuarios y Roles
+- **Categorías de Productos** (`/categorias-productos`) y **Categorías de Servicios** (`/categorias-servicios`) independientes con búsqueda server-side y soft delete.
+- **Clientes** (`/clientes`): búsqueda server-side en 4 campos (nombre, CI, celular, correo), soft delete y reactivación.
+- **Sucursales** (`/sucursales`): CRUD completo con búsqueda server-side, soft delete y reactivación.
+- **Usuarios y Roles** (`/usuarios`): gestión unificada de usuarios con búsqueda server-side, soft delete/reactivación y catálogo de **Roles del Sistema en modo solo lectura**.
 
 ---
 
@@ -57,30 +61,26 @@ Sistema completo de gestión empresarial para control de inventario, ventas, cli
 
 ### Backend
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python)
-![Django](https://img.shields.io/badge/Django-6.0-green?logo=django)
+![Django](https://img.shields.io/badge/Django-6.0.1-green?logo=django)
 ![DRF](https://img.shields.io/badge/DRF-3.16+-red)
-![MySQL](https://img.shields.io/badge/MySQL-8.0-orange?logo=mysql)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-336791?logo=postgresql&logoColor=white)
 
-- **Python 3.10+**
-- **Django 6.0** - Framework web
-- **Django REST Framework 3.16+** - API REST
-- **SimpleJWT** - Autenticación JWT
-- **MySQL / MariaDB** - Base de datos
-- **Pillow** - Procesamiento de imágenes
-- **drf-spectacular** - Documentación Swagger
+- **Python 3.10+** / **Django 6.0.1** / **Django REST Framework 3.16.1**
+- **PostgreSQL** (`psycopg[binary]`, `dj-database-url`) con zona horaria `America/La_Paz` (Bolivia)
+- **SimpleJWT** (autenticación JWT)
+- **Pillow** (imágenes), **openpyxl** (Excel), **reportlab** (PDF)
+- **drf-spectacular** (documentación OpenAPI / Swagger UI)
 
 ### Frontend
-![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-yellow?logo=javascript)
-![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-purple?logo=bootstrap)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
 
-- **HTML5**
-- **CSS3** (Diseño AdminLTE-like)
-- **JavaScript ES6+** (Vanilla)
-- **Bootstrap 5.3** - Framework CSS
-- **Bootstrap Icons** - Iconografía
-- **Axios** - Cliente HTTP
+- **React 19** + **Vite 8** + **TypeScript** (estricto)
+- **Tailwind CSS v4** (`@tailwindcss/vite`, soporte dark mode)
+- **React Router** + **Axios** (interceptores JWT)
+- **Lucide React** (iconografía), **SweetAlert2** (alertas y confirmaciones), **Chart.js** (gráficos)
 
 ---
 
@@ -88,34 +88,33 @@ Sistema completo de gestión empresarial para control de inventario, ventas, cli
 
 ```
 mcmatias/
+├── backend/                        # API REST con Django + PostgreSQL
+│   ├── api/                        # Modelos, ViewSets, Serializers, Migraciones, Reportes
+│   ├── config/                     # Configuración Django (settings, urls, wsgi/asgi)
+│   ├── instrucciones/              # Guías de setup, despliegue y endpoints
+│   ├── media/uploads/              # Imágenes de productos y servicios técnicos
+│   ├── readme_backend.md           # Documentación detallada del backend
+│   └── requirements.txt            # Dependencias Python
 │
-├── backend/                    # API REST con Django
-│   ├── api/                    # Aplicación principal
-│   │   ├── models.py           # Modelos de datos
-│   │   ├── views.py            # ViewSets con paginación y búsqueda
-│   │   ├── serializers.py      # Serializadores
-│   │   └── urls.py             # Rutas
-│   ├── config/                 # Configuración Django
-│   ├── instrucciones/          # Guías de setup y endpoints
-│   ├── db_test/                # Scripts de prueba
-│   ├── media/uploads/          # Archivos subidos
-│   └── requirements.txt        # Dependencias Python
+├── frontend/                       # SPA moderno (React + Vite + TS + Tailwind v4)
+│   ├── src/
+│   │   ├── app/                    # Router principal (router.tsx)
+│   │   ├── layouts/AdminLayout/    # Sidebar AdminLTE, Header, Footer
+│   │   ├── shared/                 # Axios client, RBAC, alertas, formateadores, tema, UI común
+│   │   └── features/               # Arquitectura Feature-Based
+│   │       ├── auth/               # Login, ProtectedRoute, Unauthorized
+│   │       ├── dashboard/          # KPIs, gráficos Chart.js, últimas operaciones
+│   │       ├── profile/            # Modal de Perfil y Ajustes
+│   │       ├── productos/          # Productos e Inventario unificado
+│   │       ├── categorias/         # Categorías de Productos y Servicios
+│   │       ├── ventas/             # POS, historial, pagos mixtos y boletas
+│   │       ├── servicios_tecnicos/ # Órdenes 4 pasos, fotos, pagos mixtos y boletas
+│   │       ├── clientes/           # Gestión de clientes
+│   │       ├── sucursales/         # Gestión de sucursales
+│   │       └── usuarios/           # Usuarios y Roles (solo lectura)
+│   └── README.md                   # Documentación detallada del frontend
 │
-└── frontend/                   # Interfaz MPA
-    ├── *.html                  # Páginas HTML
-    ├── css/                    # Estilos personalizados
-    ├── js/
-    │   ├── api.js              # Configuración Axios
-    │   ├── auth.js             # Autenticación
-    │   ├── components.js       # Header y Sidebar
-    │   ├── profile.js          # Gestión de perfil
-    │   ├── utils.js            # Utilidades
-    │   └── pages/              # Lógica por página
-    │       ├── productos.js    # CRUD con imágenes y paginación
-    │       ├── clientes.js     # CRUD con búsqueda y paginación
-    │       ├── inventario.js   # CRUD multi-sucursal paginado
-    │       └── categorias.js   # Dual-table con búsqueda
-    └── assets/                 # Recursos estáticos
+└── frontend_old/                   # Versión anterior (HTML/Bootstrap/JS Vanilla - referencia)
 ```
 
 ---
@@ -123,190 +122,96 @@ mcmatias/
 ## 🚀 Instalación y Configuración
 
 ### Requisitos Previos
-- Python 3.10+
-- MySQL 8.0+ o MariaDB
-- Navegador moderno (Chrome, Firefox, Edge)
-- Live Server (VS Code) o cualquier servidor HTTP
+- **Python 3.10+**
+- **PostgreSQL 14+**
+- **Node.js 20+** y **npm**
 
 ### Backend
 
-1. **Clonar el repositorio**
-   ```bash
-   git clone https://github.com/tu-usuario/mcmatias.git
-   cd mcmatias/backend
-   ```
-
-2. **Crear entorno virtual**
-   ```bash
+1. **Crear y activar entorno virtual**
+   ```powershell
+   cd backend
    python -m venv venv
-   
-   # Windows
-   venv\Scripts\activate
-   
-   # Linux/Mac
-   source venv/bin/activate
+   .\venv\Scripts\activate
    ```
 
-3. **Instalar dependencias**
-   ```bash
+2. **Instalar dependencias**
+   ```powershell
    pip install -r requirements.txt
    ```
 
-4. **Configurar base de datos**
-   - Crear archivo `.env` con tus credenciales:
+3. **Configurar variables de entorno (`backend/.env`)**
    ```env
    SECRET_KEY=tu_clave_secreta_aqui
    DEBUG=True
-   DB_NAME=mcmatias_db
-   DB_USER=root
-   DB_PASSWORD=tu_password
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
+   DATABASE_URL=postgres://postgres:tu_password@localhost:5432/mcmatias
+   ALLOWED_HOSTS=127.0.0.1,localhost,0.0.0.0,<TU_IP_LOCAL>
    ```
 
-5. **Ejecutar migraciones**
-   ```bash
+4. **Ejecutar migraciones e iniciar servidor**
+   ```powershell
    python manage.py migrate
-   ```
-
-6. **Crear superusuario (opcional)**
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-7. **Iniciar servidor**
-   ```bash
-   python manage.py runserver
+   python manage.py runserver 0.0.0.0:8001
    ```
 
 ### Frontend
 
-1. **Abrir con Live Server**
-   - Usa la extensión Live Server de VS Code
-   - O sirve los archivos con cualquier servidor HTTP local
-
-2. **Configurar URL del Backend** (si es necesario)
-   - Edita `frontend/js/api.js` línea 7:
-   ```javascript
-   const API_BASE_URL = 'http://127.0.0.1:8000/api';
+1. **Instalar dependencias**
+   ```powershell
+   cd frontend
+   npm install
    ```
 
-3. **Acceder a la aplicación**
-   - Abre `http://localhost:5500/index.html` (o el puerto de tu servidor)
-   - Inicia sesión con las credenciales creadas
+2. **Configurar `frontend/.env`**
+   ```env
+   VITE_API_BASE_URL=http://<TU_IP_LOCAL>:8001/api
+   ```
+
+3. **Iniciar en desarrollo**
+   ```powershell
+   npm run dev
+   ```
+   Accede a `http://localhost:5173`.
+
+### 🔑 Credenciales de Acceso (Desarrollo Local)
+
+| Rol | Correo / Usuario | Contraseña |
+| :--- | :--- | :--- |
+| **Super Administrador** (`numero_rol: 1`) | `admin@gmail.com` | `Admin1234!` |
+
+> ⚠️ Cambia estas credenciales antes de desplegar en producción.
 
 ---
 
 ## 📚 Documentación
 
-- **[Backend README](backend/readme_backend.md)** - Guía completa del backend
-- **[Frontend README](frontend/readme_frontend.md)** - Guía completa del frontend
-- **[Endpoints API](backend/instrucciones/endpoints.md)** - Documentación de endpoints con ejemplos
-- **[Llenado Manual de Datos](backend/db_test/llenar_datos_manual.md)** - Guía para poblar la BD
-
-### Swagger UI
-Una vez iniciado el servidor, accede a la documentación interactiva:
-👉 [http://127.0.0.1:8000/api/schema/swagger-ui/](http://127.0.0.1:8000/api/schema/swagger-ui/)
+- **[Backend README](backend/readme_backend.md)** - Guía técnica, RBAC, PostgreSQL y endpoints
+- **[Frontend README](frontend/README.md)** - Arquitectura Feature-Based, módulos y scripts
+- **[Endpoints API](backend/instrucciones/endpoints.md)** - Ejemplos de peticiones
+- **Swagger UI**: `http://127.0.0.1:8001/api/schema/swagger-ui/`
 
 ---
 
-## 🔑 Endpoints Principales
+## 🎯 Estado de Migración y Roadmap
 
-### Autenticación
-- `POST /api/token/` - Obtener tokens JWT
-- `POST /api/token/refresh/` - Refrescar token
+### ✅ Completado
+- [x] Migración de base de datos MySQL → **PostgreSQL** con zona horaria `America/La_Paz`
+- [x] Nuevo Frontend **React 19 + Vite + TypeScript + Tailwind CSS v4** (Feature-Based)
+- [x] Autenticación JWT con auto-refresh, RBAC completo y Modal de Perfil/Ajustes
+- [x] Dashboard con KPIs reales y 4 gráficos Chart.js (Día/Mes)
+- [x] **Productos e Inventario unificado** (stock por sucursal, stock ilimitado, fotos + cámara + eliminar foto)
+- [x] **Categorías de Productos** y **Categorías de Servicios** independientes
+- [x] **Ventas (POS)** con pasos numerados, pagos **Efectivo / QR / Mixto**, anulación y boletas imprimibles
+- [x] **Servicios Técnicos** (4 pasos, 3 fotos, pagos **Efectivo / QR / Mixto**, anulación y boletas imprimibles)
+- [x] **Clientes**, **Sucursales** y **Usuarios y Roles** (roles de solo lectura)
+- [x] Búsqueda 100% server-side y Soft Delete estandarizado en todos los módulos
 
-### Perfil de Usuario
-- `GET /api/perfil/` - Obtener perfil actual
-- `PATCH /api/perfil/` - Actualizar perfil
-
-### Gestión de Datos (Todos con paginación 10/página)
-- `/api/roles/` - Roles de usuario
-- `/api/sucursales/` - Sucursales
-- `/api/categorias/` - Categorías (🔍 búsqueda + filtro por tipo)
-- `/api/categorias/?tipo=producto` - Solo categorías de productos
-- `/api/usuarios/` - Usuarios
-- `/api/clientes/` - Clientes (🔍 búsqueda en 4 campos)
-- `/api/productos/` - Productos
-- `/api/inventario/` - Inventario
-- `/api/ventas/` - Ventas
-- `/api/detalle_ventas/` - Detalle de ventas
-- `/api/servicios_tecnicos/` - Servicios técnicos
-
-**Ejemplo de búsqueda**:
-```
-GET /api/clientes/?search=juan&page=1
-GET /api/categorias/?tipo=servicio&search=reparacion
-```
-
----
-
-## 🎯 Roadmap
-
-### ✅ Implementado
-- [x] Sistema de autenticación JWT
-- [x] CRUD completo para todos los módulos principales
-- [x] Gestión de perfil de usuario
-- [x] **Paginación universal** (10 items/página)
-- [x] **Búsqueda server-side** en Clientes y Categorías
-- [x] **Actualización con PATCH** en todos los módulos
-- [x] **Dual-table Categorías** (Productos/Servicios independientes)
-- [x] Upload de imágenes en Productos
-- [x] Navegación inteligente al eliminar
-- [x] Debounce en búsquedas (300ms)
-- [x] Auto-refresh de JWT tokens
-
-### 🚧 En Desarrollo
-- [ ] Módulo de Ventas con detalle de productos
-- [ ] Módulo de Servicios Técnicos completo
-- [ ] Dashboard con datos reales desde API
-
-### 📅 Próximas Características
-- [ ] RBAC (Control de acceso basado en roles) en frontend
-- [ ] Reportes y estadísticas avanzadas
-- [ ] Exportación de datos (PDF, Excel)
-- [ ] Dashboard con gráficos en tiempo real
-- [ ] Notificaciones push
-- [ ] App móvil (React Native / Flutter)
-
----
-
-## 🤝 Contribución
-
-Las contribuciones son bienvenidas. Por favor:
-
-1. Fork el proyecto
-2. Crea una rama para tu feature (`git checkout -b feature/AmazingFeature`)
-3. Commit tus cambios (`git commit -m 'Add some AmazingFeature'`)
-4. Push a la rama (`git push origin feature/AmazingFeature`)
-5. Abre un Pull Request
+### 🚧 Pendiente por Migrar al Nuevo Frontend
+- [ ] Módulo **Reportes de Servicios Técnicos** (`/reportes-servicios`)
+- [ ] Módulo **Reportes de Ventas** (`/reportes-ventas`)
 
 ---
 
 ## 📄 Licencia
 
-Distribuido bajo la Licencia MIT. Ver `LICENSE` para más información.
-
----
-
-## 👨‍💻 Autor
-
-**MCMatias Team**
-
-- GitHub: [@tu-usuario](https://github.com/tu-usuario)
-- Email: contacto@mcmatias.com
-
----
-
-## 🙏 Agradecimientos
-
-- [Django REST Framework](https://www.django-rest-framework.org/)
-- [Bootstrap 5](https://getbootstrap.com/)
-- [Axios](https://axios-http.com/)
-- [AdminLTE](https://adminlte.io/) (Inspiración del diseño)
-
----
-
-<p align="center">⭐ Si este proyecto te fue útil, dale una estrella en GitHub ⭐</p>
-
-hola
+Distribuido bajo la Licencia MIT.

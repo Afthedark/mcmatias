@@ -1,440 +1,143 @@
 # Backend API REST - MCMatias
 
-Este es el proyecto backend para el sistema de gestión **MCMatias**, desarrollado con **Django** y **Django REST Framework (DRF)**. Provee una API RESTful completa con **Control de Acceso Basado en Roles (RBAC)** y **Aislamiento Multisucursal**.
+API RESTful para el sistema de gestión **MCMatias**, desarrollada con **Django 6.0.1** y **Django REST Framework (DRF)**. Implementa **Control de Acceso Basado en Roles (RBAC)**, **Aislamiento Multisucursal**, **Soft Delete**, pagos combinados (**Efectivo / QR / Mixto**) y reportes exportables a PDF/Excel.
 
 ## 🛠 Tecnologías
 
 - **Lenguaje**: Python 3.10+
 - **Framework**: Django 6.0.1
-- **API**: Django REST Framework 3.16+
-- **Autenticación**: JWT (JSON Web Tokens) vía `djangorestframework-simplejwt`
+- **API**: Django REST Framework 3.16.1
+- **Autenticación**: JWT (`djangorestframework-simplejwt`)
 - **Documentación**: Swagger UI (`drf-spectacular`)
-- **Base de Datos**: MySQL / MariaDB
-- **Driver**: **PyMySQL** + **cryptography** (Universal, optimizado para **cPanel** y compatible con MariaDB/MySQL 8.0+)
-- **Archivos**: **Pillow** (Gestión de imágenes para productos y servicios)
+- **Base de Datos**: **PostgreSQL** (`psycopg[binary]`, `dj-database-url`) — compatible también con MySQL/MariaDB opcional mediante `pymysql`
+- **Zona Horaria**: `America/La_Paz` (Bolivia, UTC-4)
+- **Archivos**: **Pillow** (imágenes de productos y servicios técnicos)
 - **Reportes**: **openpyxl** (Excel) y **reportlab** (PDF)
-- **Filtros**: **SearchFilter** de DRF para búsquedas server-side
-- **Variables de Entorno**: `python-dotenv` (carga automática de `.env`)
-- **Producción (VPS)**: `gunicorn` (app server) + `nginx` (proxy inverso para `/static/` y `/media/`)
-- **Opcional**: `uvicorn` (ASGI, útil si se requiere)
+- **Filtros**: **SearchFilter** de DRF para búsquedas 100% server-side
+- **Variables de Entorno**: `python-dotenv` (carga automática de `backend/.env`)
+- **Producción (VPS)**: `gunicorn` + `nginx`
 
 ## 📂 Estructura del Proyecto
 
 ```
 backend/
-├── api/                 # Aplicación principal
-│   ├── models.py        # Modelos de datos (Producto, Cliente, Inventario, etc.)
-│   ├── views.py         # ViewSets con RBAC, paginación y búsqueda
-│   ├── views_reports.py # Endpoints de reportes (dashboard, PDF, Excel)
-│   ├── serializers.py   # Serializadores con validaciones
-│   └── urls.py          # Rutas de API con DefaultRouter
-├── config/              # Configuraciones de Django
-│   ├── settings.py      # Configuración global (pagination, JWT, CORS)
-│   └── urls.py          # URLs principales
-├── instrucciones/       # Guías: Setup, Despliegue, Endpoints
-│   ├── deployment_cpanel.md # GUÍA PASO A PASO PARA CPANEL
-│   ├── endpoints.md     # Ejemplos de JSON para Testing con RBAC
-│   ├── setup_guide.md   # Instalación Local
-│   └── setup_guide_vps.md # Despliegue en VPS (Gunicorn + Nginx + Systemd)
-├── logs/                # Logs de Gunicorn (se mantiene con .gitkeep)
-├── media/               # Archivos subidos (Imágenes de productos y servicios)
-│   └── uploads/         # Subdirectorio para uploads
-├── gunicorn.conf.py     # Configuración de Gunicorn (VPS)
-├── run_local.sh         # Script de ejecución local (Linux/WSL)
-├── run_prod.sh          # Script de ejecución producción (VPS)
-└── requirements.txt     # Dependencias Python
+├── api/
+│   ├── migrations/          # Migraciones (incl. 0020 stock_ilimitado, 0021/0022 pagos mixtos)
+│   ├── models.py            # Modelos de datos
+│   ├── views.py             # ViewSets con RBAC, soft delete, paginación y búsqueda
+│   ├── views_reports.py     # Endpoints de reportes (dashboard, PDF, Excel)
+│   ├── serializers.py       # Serializadores con validaciones de stock y pagos
+│   └── urls.py              # Rutas de API con DefaultRouter
+├── config/
+│   ├── __init__.py          # Carga opcional de pymysql
+│   ├── settings.py          # Configuración global (PostgreSQL via DATABASE_URL, JWT, CORS, TZ)
+│   └── urls.py              # URLs principales
+├── instrucciones/           # Guías de setup, despliegue y endpoints
+├── logs/                    # Logs de Gunicorn
+├── media/uploads/           # Imágenes subidas
+├── gunicorn.conf.py
+└── requirements.txt
 ```
 
-## Configuración de Entorno (.env)
+## ⚙️ Configuración de Entorno (`.env`)
 
-Este proyecto lee variables desde `backend/.env` usando `python-dotenv`. Se carga automáticamente al ejecutar:
-- Comandos de Django: `manage.py`
-- Servidores WSGI/ASGI: `config/wsgi.py`, `config/asgi.py`
-- Configuración global: `config/settings.py`
+El proyecto carga automáticamente `backend/.env` con `python-dotenv`.
 
-Ejemplo de `.env` mínimo:
+### Configuración recomendada (PostgreSQL)
 ```env
-DEBUG=False
+DEBUG=True
 SECRET_KEY=una_clave_larga_y_secreta
 
-DB_NAME=mcmatias_db
-DB_USER=root
-DB_PASSWORD=tu_password
-DB_HOST=127.0.0.1
-DB_PORT=3306
+DATABASE_URL=postgres://postgres:tu_password@localhost:5432/mcmatias
 
-# Lista separada por comas, sin espacios (ej: 127.0.0.1,localhost,167.86.66.229)
-ALLOWED_HOSTS=127.0.0.1,localhost
+# Lista separada por comas, sin espacios
+ALLOWED_HOSTS=127.0.0.1,localhost,0.0.0.0,172.21.29.251
 ```
 
-Notas:
-- `DEBUG` se evalúa como texto: debe ser exactamente `True` para habilitarlo.
-- `ALLOWED_HOSTS` se parsea con comas.
+> Si no se define `DATABASE_URL`, `settings.py` mantiene el fallback a variables `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`.
 
-## Instalación Rápida (Local)
+## 🚀 Instalación Rápida (Local)
 
-```bash
-# 1. Crear entorno virtual
+```powershell
+# 1. Crear y activar entorno virtual
 python -m venv venv
-
-# Windows
 .\venv\Scripts\activate
-
-# Linux/WSL
-# source venv/bin/activate
 
 # 2. Instalar dependencias
 pip install -r requirements.txt
 
-# 3. Configurar .env con credenciales MySQL
+# 3. Configurar backend/.env con DATABASE_URL de PostgreSQL
 
-# 4. Aplicar migraciones (crea tablas + Roles + Sucursal automáticamente)
+# 4. Aplicar migraciones (crea tablas + 5 Roles + Sucursal Central)
 python manage.py migrate
 
-# 5. Crear superusuario (interactivo)
+# 5. Crear superusuario (opcional)
 python manage.py createsuperuser
 
-# 6. Correr servidor (desarrollo)
-python manage.py runserver
+# 6. Iniciar servidor accesible en red local
+python manage.py runserver 0.0.0.0:8001
 ```
 
-**Nota**: El paso 4 (`migrate`) crea automáticamente:
-- ✅ Todas las tablas del sistema
-- ✅ 5 Roles predefinidos (Super Administrador con numero_rol=1, Administrador, Técnico, Cajero, Técnico y Cajero)
-- ✅ Sucursal Central
+## 🔐 Sistema RBAC y Roles Fijos
 
-Esto permite que `createsuperuser` funcione sin errores, asignando automáticamente el rol Super Admin (numero_rol=1) y la Sucursal Central al usuario creado.
+El sistema utiliza 5 roles fijos identificados por `numero_rol`. El endpoint `/api/roles/` es **estrictamente de solo lectura** (`ReadOnlyModelViewSet`):
 
-### Comando de Setup Alternativo
+| `numero_rol` | Nombre del Rol | Alcance |
+|---|---|---|
+| **1** | Super Administrador | 👑 **Acceso Global** — Gestiona todas las sucursales |
+| **2** | Administrador | 🔒 **Sucursal asignada** — Gestión completa de su sucursal |
+| **3** | Técnico | 🔒 **Sucursal asignada** — Servicios técnicos y clientes |
+| **4** | Cajero | 🔒 **Sucursal asignada** — Ventas, servicios, productos y clientes |
+| **5** | Técnico y Cajero | 🔒 **Sucursal asignada** — Operación combinada |
 
-Si necesitas recrear datos iniciales o crear un superusuario con credenciales predeterminadas:
-
-```bash
-python manage.py setup_initial_data --create-superuser
-```
-
-Esto crea:
-- Roles y Sucursal (si no existen)
-- Superusuario: `admin@mcmatias.com` / `admin123` ⚠️ Cambiar en producción
-
-
-## 🔐 Sistema RBAC (Control de Acceso por Roles)
-
-El sistema implementa un control de acceso basado en el campo **`numero_rol`** del modelo `Rol`.
-
-### Jerarquía de Roles
-
-| `numero_rol` | Nombre del Rol | Acceso |
-|--------------|----------------|--------|
-| **1** | Super Administrador | 👑 **Acceso Global** - Ve y gestiona TODOS los datos de TODAS las sucursales |
-| **2+** | Administrador, Técnico, Cajero, etc. | 🔒 **Acceso Restringido** - Solo ve/gestiona datos de SU sucursal asignada |
-
-### Arquitectura Híbrida de Datos
-
-El sistema clasifica los módulos en dos tipos:
-
-#### 🌍 **Globales (Compartidos entre sucursales)**
-Estos datos son visibles para todos los usuarios, independientemente de su rol o sucursal:
-- **Productos** - Catálogo unificado
-- **Clientes** - Base de datos compartida
-- **Categorías** - Organización global
-
-#### 🔒 **Aislados (Por Sucursal)**
-Cada usuario solo ve/modifica datos de su propia sucursal (excepto Super Admin que ve todo):
-- **Usuarios** - Empleados por sucursal
-- **Sucursales** - Cada usuario solo ve su sucursal asignada
-- **Inventario** - Stock por sucursal
-- **Ventas** - Ventas realizadas en cada sucursal
-- **Servicios Técnicos** - Órdenes de servicio por sucursal
-
-### Lógica de Implementación
-
-```python
-# Ejemplo de filtrado automático en ViewSets
-def get_queryset(self):
-    user = self.request.user
-    # Super Admin (1): Ve todo
-    if user.id_rol.numero_rol == 1:
-        return Model.objects.all()
-    # Otros: Solo su sucursal
-    return Model.objects.filter(id_sucursal=user.id_sucursal)
-```
-
-### Auto-Asignación de Sucursal
-
-Al crear registros en módulos aislados, el sistema **auto-asigna** la sucursal del usuario:
-
-```python
-def perform_create(self, serializer):
-    # Roles normales: Forzar su sucursal
-    if self.request.user.id_rol.numero_rol != 1:
-        serializer.save(id_sucursal=self.request.user.id_sucursal)
-    else:
-        # Super Admin: Puede especificar sucursal (opcional)
-        serializer.save()
-```
-
-## 🔑 Autenticación (JWT)
-
-El sistema utiliza JWT para proteger los endpoints. Puedes obtener tus tokens en:
-👉 **POST** `/api/token/` (Ver `instrucciones/endpoints.md` para detalles).
-
-**Configuración de Tokens**:
-- **Access Token**: 60 minutos de vida
-- **Refresh Token**: 1 día de vida
-- Header: `Authorization: Bearer {access_token}`
+### Módulos Globales vs Aislados por Sucursal
+- **Globales**: `Productos`, `Clientes`, `Categorías`.
+- **Aislados por sucursal**: `Usuarios`, `Sucursales`, `Inventario`, `Ventas`, `Servicios Técnicos` (Super Admin puede ver y filtrar todas las sucursales; si no envía `id_sucursal` al crear una venta o servicio, se usa automáticamente `request.user.id_sucursal`).
 
 ## 📋 Endpoints Principales
 
-### Autenticación
-- **POST** `/api/token/` - Obtener tokens de acceso
-- **POST** `/api/token/refresh/` - Refrescar token de acceso
+Todos los listados utilizan paginación por defecto (`10` items/página, `?page=N`) y búsqueda server-side (`?search=...`).
 
-### Perfil de Usuario
-- **GET** `/api/perfil/` - Obtener datos del usuario autenticado
-- **PATCH** `/api/perfil/` - Actualizar perfil (nombre, email, contraseña)
+| Endpoint | Modo / Tipo | Búsqueda (`?search=`) | Notas / Acciones Custom |
+|---|---|---|---|
+| `/api/token/` y `/api/token/refresh/` | Auth JWT | - | Bloquea login de usuarios con `activo=False` |
+| `/api/perfil/` | Usuario Auth | - | `GET`, `PATCH` (perfil y contraseña) |
+| `/api/roles/` | Solo lectura | ❌ | `ReadOnlyModelViewSet` (solo `GET`) |
+| `/api/sucursales/` | Config | 🔍 `nombre`, `direccion`, `telefono` | Soft delete + `PATCH /reactivar/` |
+| `/api/usuarios/` | 🔒 Aislado | 🔍 `nombre_apellido`, `correo_electronico` | Soft delete + `PATCH /reactivar/` |
+| `/api/categorias/` | 🌍 Global | 🔍 `nombre_categoria`, `tipo` | `?tipo=producto\|servicio`, soft delete + `PATCH /reactivar/` |
+| `/api/clientes/` | 🌍 Global | 🔍 `nombre_apellido`, `cedula_identidad`, `celular`, `correo_electronico` | Soft delete + `PATCH /reactivar/` |
+| `/api/productos/` | 🌍 Global | 🔍 `nombre_producto`, `codigo_barras`, `descripcion` | `stock_sucursal`, `stock_ilimitado`, `eliminar_foto`, `?solo_con_stock=true`, `?id_sucursal=`, `PATCH /reactivar/`, `PATCH /ajustar_stock/` |
+| `/api/inventario/` | 🔒 Aislado | 🔍 `id_producto__nombre_producto`, `id_producto__codigo_barras` | Stock por sucursal |
+| `/api/ventas/` | 🔒 Aislado | 🔍 `numero_boleta`, `id_cliente__nombre_apellido`, `id_cliente__cedula_identidad` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, `PATCH /anular/` |
+| `/api/detalle_ventas/` | Relación | - | `?id_venta=X`, valida/descuenta stock (omite descuento si `stock_ilimitado=True`) |
+| `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, 3 fotos, `PATCH /anular/` |
+| `/api/reportes/ventas/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación |
+| `/api/reportes/servicios/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación |
 
-### Gestión de Datos con RBAC, Paginación y Búsqueda
+## ✨ Actualizaciones Recientes
 
-Todos los ViewSets soportan:
-- **RBAC**: Filtrado automático por rol y sucursal
-- **Paginación**: 10 items por página por defecto (`?page=2`)
-- **Operaciones CRUD**: GET (list/detail), POST, PATCH, DELETE
-- **Búsqueda**: Endpoints marcados con 🔍
+- **Migración a PostgreSQL**: Soporte nativo con `psycopg[binary]` y `dj-database-url` vía `DATABASE_URL` y zona horaria `America/La_Paz`.
+- **Productos e Inventario Unificados**:
+  - Campo `stock_ilimitado` en `Producto` (migración `0020_producto_stock_ilimitado`).
+  - Anotación de `stock_sucursal` y filtro `?solo_con_stock=true` en `/api/productos/`.
+  - Creación/actualización automática de registro en `Inventario` al crear/editar producto según sucursal del usuario.
+  - Soporte de bandera `eliminar_foto` en `ProductoSerializer` para remover imágenes existentes.
+- **Pagos Mixtos (Efectivo + QR)**:
+  - Campos `tipo_pago` (`Efectivo`, `QR`, `Mixto`), `monto_efectivo` y `monto_qr` en `ServicioTecnico` (migración `0021`) y `Venta` (migración `0022`) con validación de suma exacta en serializers.
+- **Estabilidad Multi-Sucursal**:
+  - Fallback automático de `id_sucursal` para Super Admin en `VentaViewSet` y `ServicioTecnicoViewSet` para evitar `IntegrityError` (`NotNullViolation`).
+- **Estandarización de Soft Delete y Búsqueda**:
+  - `SucursalViewSet` actualizado con `SearchFilter`, borrado lógico (`activo=False`) y `PATCH /reactivar/`.
+  - `RolViewSet` restringido a solo lectura (`ReadOnlyModelViewSet`).
+  - `UsuarioViewSet` con `SearchFilter` en `nombre_apellido` y `correo_electronico`.
 
-#### Endpoints Disponibles
+## 📚 Documentación Interactiva (Swagger)
 
-| Endpoint | Tipo | Búsqueda | Campos de Búsqueda | RBAC |
-|----------|------|----------|-------------------|------|
-| `/api/roles/` | Config | ❌ | - | 🔒 **Solo Super Admin** |
-| `/api/sucursales/` | Config | ❌ | - | 🔒 **Solo MI sucursal** |
-| `/api/categorias/` | 🌍 Global | 🔍 | `nombre_categoria`, `tipo` | Visible para todos |
-| `/api/categorias/?tipo=producto` | 🌍 Global | 🔍 | + Filtro por tipo | Visible para todos |
-| `/api/categorias/{id}/reactivar/` | Custom Action | ❌ | - | Reactivar categoría inactiva |
-| `/api/usuarios/` | 🔒 Aislado | 🔍 | `nombre_apellido`, `correo_electronico` | **Solo users de MI sucursal** |
-| `/api/usuarios/{id}/reactivar/` | Custom Action | ❌ | - | Reactivar usuario inactivo |
-| `/api/clientes/` | 🌍 Global | 🔍 | `nombre_apellido`, `cedula_identidad`, `celular`, `correo_electronico` | Visible para todos |
-| `/api/clientes/{id}/reactivar/` | Custom Action | ❌ | - | Reactivar cliente inactivo |
-| `/api/productos/` | 🌍 Global | 🔍 | `nombre_producto`, `codigo_barras`, `descripcion` | Visible para todos |
-| `/api/productos/{id}/reactivar/` | Custom Action | ❌ | - | Reactivar producto inactivo |
-| `/api/inventario/` | 🔒 Aislado | 🔍 | `id_producto__nombre_producto`, `id_producto__codigo_barras` | **Solo stock de MI sucursal** |
-| `/api/ventas/` | 🔒 Aislado | 🔍 | `numero_boleta`, `id_cliente__nombre_apellido`, `id_cliente__cedula_identidad` | **Solo ventas de MI sucursal** |
-| `/api/ventas/{id}/anular/` | Custom Action | ❌ | - | PATCH para anular venta |
-| `/api/detalle_ventas/` | Relación | ❌ | - | Hereda de Venta |
-| `/api/detalle_ventas/?id_venta=X` | Relación | ❌ | - | Filtrado por venta |
-| `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 | `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | **Solo servicios de MI sucursal** |
-| `/api/servicios_tecnicos/{id}/anular/` | Custom Action | ❌ | - | PATCH para anular servicio |
-| `/api/reportes/ventas/dashboard/` | Reporte | ❌ | - | KPIs + gráficos (ventas) |
-| `/api/reportes/ventas/pdf/` | Reporte | ❌ | - | Exportación PDF |
-| `/api/reportes/ventas/excel/` | Reporte | ❌ | - | Exportación Excel |
-| `/api/reportes/servicios/dashboard/` | Reporte | ❌ | - | KPIs + gráficos (servicios) |
-| `/api/reportes/servicios/pdf/` | Reporte | ❌ | - | Exportación PDF |
-| `/api/reportes/servicios/excel/` | Reporte | ❌ | - | Exportación Excel |
-| `/api/perfil/` | Usuario Auth | ❌ | - | Perfil del usuario autenticado |
-
-**Ejemplo de búsqueda**:
-```
-GET /api/clientes/?search=juan&page=1
-GET /api/categorias/?tipo=servicio&search=reparacion
-GET /api/productos/?search=laptop
-GET /api/inventario/?search=samsung
-GET /api/ventas/?search=juan
-GET /api/usuarios/?search=maria
-GET /api/detalle_ventas/?id_venta=5
-```
-
-**Comportamiento RBAC**:
-- **Super Admin (numero_rol=1)**: `GET /api/ventas/` devuelve TODAS las ventas.
-- **Cajero (numero_rol=4)**: `GET /api/ventas/` devuelve solo ventas de su sucursal.
-
-## 🎯 Características Implementadas
-
-### RBAC (Role-Based Access Control)
-- ✅ Control de acceso por `numero_rol`
-- ✅ Filtrado automático por sucursal en módulos aislados
-- ✅ Auto-asignación de sucursal al crear registros
-- ✅ Super Admin con acceso "Ojo de Dios" (ve todo)
-- ✅ **Módulo Roles restringido solo a Super Admin** (numero_rol=1)
-
-### Paginación
-- Configurado globalmente en `settings.py`
-- 10 items por página
-- Respuesta incluye: `count`, `next`, `previous`, `results`
-
-### Búsqueda Server-Side
-- Implementada con `SearchFilter` de DRF
-- Búsqueda case-insensitive
-- Búsqueda en múltiples campos (OR lógico)
-- Combinable con filtros (ej. `?tipo=producto&search=laptop`)
-
-### Actualización Parcial (PATCH)
-- Todos los endpoints soportan PATCH para updates parciales
-- No requiere enviar todos los campos, solo los que cambien
-
-### Filtros Personalizados
-- **Categorías**: Filtro por `tipo` vía `get_queryset()`
-- Ejemplo: `/api/categorias/?tipo=servicio` devuelve solo servicios técnicos
-
-### Reportes (Ventas y Servicios)
-- KPIs agregados por rango de fechas
-- Filtro por sucursal disponible para Super Admin
-- Exportación a PDF y Excel desde endpoints dedicados
-
-## 📚 Documentación de API (Swagger)
-
-Una vez corriendo el servidor, visita:
-👉 **[http://127.0.0.1:8000/api/schema/swagger-ui/](http://127.0.0.1:8000/api/schema/swagger-ui/)**
-
-Aquí verás todos los endpoints documentados automáticamente e interactivos para probar.
-
-## ✨ Características Recientes
-
-### Sistema de Inicialización Automática
-- ✅ **Data Migration Automática**: La migración `0006_initial_data.py` crea automáticamente Roles y Sucursal al ejecutar `migrate`
-- ✅ **Comando de Setup Manual**: `python manage.py setup_initial_data --create-superuser` para inicialización rápida
-- ✅ **Createsuperuser Mejorado**: Asigna automáticamente rol Super Admin y sucursal sin requerir inputs adicionales
-
-### RBAC y Multisucursal
-- ✅ **RBAC Completo**: Control de acceso por `numero_rol` con aislamiento multisucursal
-- ✅ **Campo `numero_rol`**: Agregado al modelo `Rol` para jerarquías numéricas (1=SuperAdmin, 2+=Otros)
-- ✅ **Campo `id_sucursal` en Venta**: Para aislamiento correcto de ventas por sucursal
-- ✅ **Auto-Asignación de Sucursal**: Al crear inventario, ventas o servicios, se asigna automáticamente la sucursal del usuario
-- ✅ **Restricción de Módulo Roles**: Solo Super Admin puede acceder al endpoint `/api/roles/`
-
-### API y Frontend
-- ✅ **Endpoint de Perfil**: `/api/perfil/` con actualización parcial (PATCH) y validación de contraseñas
-- ✅ **Paginación Universal**: 10 items/página en todos los endpoints
-- ✅ **Búsqueda Server-Side**: Implementado en Categorías, Clientes, Productos, Inventario, Ventas, Usuarios y Servicios
-- ✅ **Productos Searchable**: Búsqueda por `nombre_producto`, `codigo_barras`, `descripcion`
-- ✅ **Serializers Enriquecidos**: Productos incluye `nombre_categoria`, Inventario incluye `nombre_producto` y `nombre_sucursal`
-- ✅ **Ventas Enriquecidas**: VentaSerializer incluye `nombre_cliente`, `nombre_usuario`, `nombre_sucursal`
-- ✅ **DetalleVenta Enriquecido**: Incluye `nombre_producto` para facilitar visualización
-- ✅ **Campo `tipo_pago`**: En modelo Ventas (Efectivo/QR)
-
-### Sistema de Soft Delete (Borrado Lógico)
-- ✅ **Campo `activo`**: Implementado en Productos, Clientes, Categorías, Sucursales y **Usuarios**
-- ✅ **Productos**:
-  - DELETE hace soft delete (marca como inactivo)
-  - Valida stock = 0 en TODAS las sucursales antes de eliminar
-  - Muestra mensaje detallado con stock por sucursal si hay inventario
-  - Endpoint `PATCH /api/productos/{id}/reactivar/` para reactivar
-  - Parámetro `?incluir_inactivos=true` para ver todos
-- ✅ **Clientes**:
-  - DELETE hace soft delete (marca como inactivo)
-  - Endpoint `PATCH /api/clientes/{id}/reactivar/` para reactivar
-  - Parámetro `?incluir_inactivos=true` para ver todos
-- ✅ **Categorías**:
-  - DELETE hace soft delete (marca como inactiva)
-  - Endpoint `PATCH /api/categorias/{id}/reactivar/` para reactivar
-  - Parámetro `?incluir_inactivas=true` para ver todas
-- ✅ **Usuarios**:
-  - DELETE hace soft delete (marca como inactivo)
-  - Endpoint `PATCH /api/usuarios/{id}/reactivar/` para reactivar usuarios inactivos
-  - **Bloqueo de login**: Usuarios inactivos NO pueden iniciar sesión (validación en endpoint `/api/token/`)
-  - Parámetro `?incluir_inactivos=true` para ver todos
-
-### Módulo de Ventas
-- ✅ **Auto-generación de `numero_boleta`**: Formato `VTA-YYYY-XXXXX` con secuencia anual automática
-- ✅ **Auto-asignación de Usuario y Sucursal**: Al crear venta se asigna automáticamente el usuario autenticado
-- ✅ **Sistema de Anulación de Ventas**:
-  - Campo `estado` (Completada/Anulada)
-  - Campo `motivo_anulacion` y `fecha_anulacion`
-  - Endpoint custom `PATCH /api/ventas/{id}/anular/` que restaura inventario automáticamente
-  - Validación para evitar doble anulación
-- ✅ **Gestión Automática de Stock**:
-  - Validación de stock disponible antes de confirmar venta
-  - Descuento automático de inventario al crear DetalleVenta
-  - Restauración automática de stock al anular venta
-  - Filtrado por `id_venta` en endpoint de detalles: `/api/detalle_ventas/?id_venta=X`
-- ✅ **Búsqueda de Ventas**: Por número de boleta, nombre del cliente o cédula
-
-### Sistema de Numeración Automática
-- ✅ **ServicioTecnico**: Auto-genera `numero_servicio` con formato `ST-YYYY-XXXXX`
-- ✅ **Venta**: Auto-genera `numero_boleta` con formato `VTA-YYYY-XXXXX`
-- ✅ **Secuencias anuales**: Los contadores se reinician automáticamente cada año
-- ✅ **Implementado en modelos**: Se genera dentro del método `save()` de cada modelo
-
-### Módulo de Servicios Técnicos
-- ✅ **CRUD Completo**: Crear, leer, actualizar servicios técnicos
-- ✅ **Auto-generación de `numero_servicio`**: Formato `ST-YYYY-XXXXX` con secuencia anual
-- ✅ **Auto-asignación de Usuario y Sucursal**: Al crear servicio se asigna automáticamente
-- ✅ **Sistema de Anulación de Servicios**:
-  - Campo `estado` (En Reparación/Para Retirar/Entregado/Anulado)
-  - Endpoint custom `PATCH /api/servicios_tecnicos/{id}/anular/`
-  - **Roles permitidos**: 1 (Super Admin), 2 (Administrador), 5 (Técnico y Cajero)
-  - Rol 4 (Cajero) **NO** puede anular servicios
-  - Validación para evitar doble anulación
-- ✅ **Upload de Imágenes**: Hasta 3 fotos por servicio (`foto_1`, `foto_2`, `foto_3`)
-- ✅ **Información del Dispositivo**: Marca, modelo, descripción del problema
-- ✅ **Categorización**: FK a categorías tipo "servicio"
-- ✅ **RBAC Completo**: Cada sucursal ve solo sus servicios (Super Admin ve todos)
-- ✅ **Búsqueda de Servicios**: Por número de servicio, cliente, marca o modelo del dispositivo
-
-
-## 🔧 Modelos de Datos
-
-### Rol
-- `id_rol` (PK)
-- `nombre_rol` (String, Unique)
-- **`numero_rol`** (Integer, Unique) - Para jerarquías (1=SuperAdmin, 2+=Otros)
-
-### Usuario
-- `id_usuario` (PK)
-- `nombre_apellido` (String)
-- `correo_electronico` (Email, Unique)
-- `password` (Hashed)
-- `id_rol` (FK → Rol)
-- `id_sucursal` (FK → Sucursal)
-- **`activo`** (Boolean, default=True) - Para soft delete
-
-### Principales Relaciones
-- **Usuario** → Rol (FK), Sucursal (FK)
-- **Producto** → Categoría (FK)
-- **Inventario** → Producto (FK), Sucursal (FK) - Unique together
-- **Venta** → Usuario (FK), Cliente (FK), Sucursal (FK)
-- **DetalleVenta** → Venta (FK), Producto (FK)
-- **ServicioTecnico** → Cliente (FK), Usuario (FK), Sucursal (FK), Categoría (FK)
-
-### Campos de Imagen
-- **Producto**: `foto_producto` (opcional)
-- **ServicioTecnico**: `foto_1`, `foto_2`, `foto_3` (opcionales)
-- **Upload Path**: `media/uploads/images/`
+Con el servidor corriendo en el puerto `8001`:
+👉 `http://127.0.0.1:8001/api/schema/swagger-ui/`
 
 ## ☁️ Despliegue en Producción
 
-Este repositorio incluye dos caminos de despliegue:
 - **VPS (Linux) con Gunicorn + Nginx + Systemd**: ver `instrucciones/setup_guide_vps.md`
 - **cPanel**: ver `instrucciones/deployment_cpanel.md`
-
-### Gunicorn (VPS)
-
-El backend incluye configuración y scripts listos:
-- Configuración: `gunicorn.conf.py`
-- Desarrollo Linux/WSL: `run_local.sh`
-- Producción VPS: `run_prod.sh`
-
-Ejecución mínima:
-```bash
-gunicorn --config gunicorn.conf.py
-```
-
-Logs:
-- Gunicorn escribirá en `backend/logs/access.log` y `backend/logs/error.log` (carpeta `logs/` existe con `.gitkeep`).
-
-### Static/Media en Producción (Importante)
-
-En `config/urls.py` los archivos media se sirven automáticamente solo cuando `DEBUG=True`.
-
-En producción:
-- Ejecuta `python manage.py collectstatic --noinput` para `/static/`.
-- Configura **Nginx** para servir:
-  - `location /static/ { alias .../staticfiles/; }`
-  - `location /media/ { alias .../media/; }`
-- Gunicorn debe encargarse solo de la aplicación Python (API).
-
-**Recomendaciones**:
-- Configura `DEBUG=False` en producción
-- Usa `collectstatic` para archivos estáticos
-- Configura `ALLOWED_HOSTS` correctamente (incluye tu IP o dominio)
-- Usa HTTPS en producción
-- **Asigna correctamente `numero_rol=1` solo al Super Admin**

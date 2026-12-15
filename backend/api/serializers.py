@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import (
@@ -70,16 +71,80 @@ class ClienteSerializer(serializers.ModelSerializer):
 class ProductoSerializer(serializers.ModelSerializer):
     nombre_categoria = serializers.CharField(source='id_categoria.nombre_categoria', read_only=True)
     activo = serializers.BooleanField(default=True, required=False)
+    eliminar_foto = serializers.BooleanField(write_only=True, required=False, default=False)
+    stock_sucursal = serializers.SerializerMethodField()
+    cantidad = serializers.IntegerField(write_only=True, required=False, min_value=0)
+    id_sucursal = serializers.PrimaryKeyRelatedField(
+        queryset=Sucursal.objects.all(), write_only=True, required=False
+    )
     
     # FIX: Convertir cadenas vacías a None para evitar error de unicidad en DB
     def validate_codigo_barras(self, value):
         return value if value else None
 
+    def _resolve_target_sucursal(self, provided_sucursal=None):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not getattr(user, 'is_authenticated', False):
+            return provided_sucursal
+        if user.id_rol.numero_rol == 1:
+            return provided_sucursal or self.context.get('sucursal') or user.id_sucursal
+        return user.id_sucursal
+
+    def get_stock_sucursal(self, obj):
+        if hasattr(obj, 'stock_sucursal') and obj.stock_sucursal is not None:
+            return int(obj.stock_sucursal)
+        sucursal = self._resolve_target_sucursal()
+        if not sucursal:
+            return 0
+        inv = Inventario.objects.filter(id_producto=obj, id_sucursal=sucursal).first()
+        return inv.cantidad if inv else 0
+
+    def create(self, validated_data):
+        validated_data.pop('eliminar_foto', None)
+        cantidad = validated_data.pop('cantidad', 0)
+        provided_sucursal = validated_data.pop('id_sucursal', None)
+        sucursal = self._resolve_target_sucursal(provided_sucursal)
+
+        with transaction.atomic():
+            producto = super().create(validated_data)
+            if sucursal is not None and not producto.stock_ilimitado:
+                Inventario.objects.update_or_create(
+                    id_producto=producto,
+                    id_sucursal=sucursal,
+                    defaults={'cantidad': cantidad if cantidad is not None else 0},
+                )
+        return producto
+
+    def update(self, instance, validated_data):
+        eliminar_foto = validated_data.pop('eliminar_foto', False)
+        cantidad = validated_data.pop('cantidad', None)
+        provided_sucursal = validated_data.pop('id_sucursal', None)
+        nueva_foto = validated_data.get('foto_producto', None)
+
+        if eliminar_foto and not nueva_foto:
+            if instance.foto_producto:
+                instance.foto_producto.delete(save=False)
+            instance.foto_producto = None
+
+        with transaction.atomic():
+            producto = super().update(instance, validated_data)
+            if cantidad is not None and not producto.stock_ilimitado:
+                sucursal = self._resolve_target_sucursal(provided_sucursal)
+                if sucursal is not None:
+                    Inventario.objects.update_or_create(
+                        id_producto=producto,
+                        id_sucursal=sucursal,
+                        defaults={'cantidad': cantidad},
+                    )
+        return producto
+
     class Meta:
         model = Producto
         # precio_compra agregado. 'precio' es el Precio de Venta.
         fields = ['id_producto', 'nombre_producto', 'descripcion', 'codigo_barras', 
-                  'id_categoria', 'nombre_categoria', 'precio', 'precio_compra', 'foto_producto', 'activo']
+                  'id_categoria', 'nombre_categoria', 'precio', 'precio_compra',
+                  'foto_producto', 'eliminar_foto', 'stock_ilimitado', 'stock_sucursal', 'cantidad', 'id_sucursal', 'activo']
 
 class InventarioSerializer(serializers.ModelSerializer):
     nombre_producto = serializers.CharField(source='id_producto.nombre_producto', read_only=True)
@@ -90,6 +155,9 @@ class InventarioSerializer(serializers.ModelSerializer):
         fields = ['id_inventario', 'id_producto', 'nombre_producto', 'id_sucursal', 'nombre_sucursal', 'cantidad']
 
 class VentaSerializer(serializers.ModelSerializer):
+    id_sucursal = serializers.PrimaryKeyRelatedField(
+        queryset=Sucursal.objects.all(), required=False
+    )
     nombre_cliente = serializers.CharField(source='id_cliente.nombre_apellido', read_only=True)
     nombre_usuario = serializers.CharField(source='id_usuario.nombre_apellido', read_only=True)
     nombre_sucursal = serializers.CharField(source='id_sucursal.nombre', read_only=True)
@@ -102,9 +170,9 @@ class VentaSerializer(serializers.ModelSerializer):
         fields = ['id_venta', 'numero_boleta', 'id_cliente', 'nombre_cliente',
                   'id_usuario', 'nombre_usuario', 'id_sucursal', 'nombre_sucursal', 
                   'direccion_sucursal', 'cel1_sucursal', 'cel2_sucursal',
-                  'fecha_venta', 'total_venta', 'tipo_pago',
+                  'fecha_venta', 'total_venta', 'tipo_pago', 'monto_efectivo', 'monto_qr',
                   'estado', 'motivo_anulacion', 'fecha_anulacion']
-        read_only_fields = ['numero_boleta', 'id_usuario', 'id_sucursal',
+        read_only_fields = ['numero_boleta', 'id_usuario',
                            'estado', 'motivo_anulacion', 'fecha_anulacion']
 
 class DetalleVentaSerializer(serializers.ModelSerializer):
@@ -117,6 +185,9 @@ class DetalleVentaSerializer(serializers.ModelSerializer):
         read_only_fields = ['costo_unitario']
 
 class ServicioTecnicoSerializer(serializers.ModelSerializer):
+    id_sucursal = serializers.PrimaryKeyRelatedField(
+        queryset=Sucursal.objects.all(), required=False
+    )
     # Campos enriquecidos (read-only)
     nombre_cliente = serializers.CharField(source='id_cliente.nombre_apellido', read_only=True)
     celular_cliente = serializers.CharField(source='id_cliente.celular', read_only=True)
@@ -138,13 +209,14 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
             'id_categoria', 'nombre_categoria',
             'marca_dispositivo', 'modelo_dispositivo',
             'descripcion_problema', 'costo_estimado', 'adelanto', 'saldo',
+            'tipo_pago', 'monto_efectivo', 'monto_qr',
             'estado', 'fecha_inicio', 'fecha_entrega',
             'id_tecnico_asignado', 'nombre_tecnico_asignado',
             'foto_1', 'foto_2', 'foto_3',
             'motivo_anulacion', 'fecha_anulacion',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['numero_servicio', 'id_usuario', 'id_sucursal', 'fecha_entrega', 'fecha_anulacion', 'created_at', 'updated_at', 'saldo']
+        read_only_fields = ['numero_servicio', 'id_usuario', 'fecha_entrega', 'fecha_anulacion', 'created_at', 'updated_at', 'saldo']
 
 class UserProfileSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, allow_blank=True)
