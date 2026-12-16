@@ -127,9 +127,12 @@ En la pestaña **Environment** de tu aplicación en Dokploy, ingresa las variabl
 # ============================================================
 DEBUG=False
 SECRET_KEY=genera-aqui-una-clave-secreta-de-produccion-larga-y-segura
-ALLOWED_HOSTS=api.tudominio.com,localhost,127.0.0.1
+# Puedes usar * inicialmente o restringirlo a tu dominio exacto:
+ALLOWED_HOSTS=*
 CORS_ALLOW_ALL_ORIGINS=True
-CSRF_TRUSTED_ORIGINS=https://api.tudominio.com,https://app.tudominio.com
+
+# OPCIONAL (solo si usarás /admin/ por HTTPS detrás de Traefik; Django NO acepta * aquí)
+# CSRF_TRUSTED_ORIGINS=https://api.tudominio.com
 
 # ============================================================
 # Base de Datos PostgreSQL (Servicio interno de Dokploy)
@@ -139,10 +142,11 @@ DB_SSL_REQUIRE=False
 ```
 
 > [!NOTE]
-> **Zona Horaria y Estáticos:**
-> - El backend está configurado por defecto con zona horaria `America/La_Paz` (Bolivia, UTC-4).
-> - Los archivos estáticos (`/admin/` y Swagger UI) se sirven directamente con **WhiteNoise** (`CompressedStaticFilesStorage`) desde `/app/staticfiles`, sin necesidad de un Nginx separado.
-> - Para mayor seguridad en producción, puedes restringir `ALLOWED_HOSTS` a tu dominio exacto de API y mantener `CSRF_TRUSTED_ORIGINS` con el esquema `https://` para operar `/admin/` detrás de Traefik.
+> **Aclaraciones de Seguridad, CORS, CSRF y Zona Horaria:**
+> - **`ALLOWED_HOSTS`**: acepta `*` (útil al desplegar por primera vez o si Dokploy hace *healthchecks* por IP interna). Una vez configurado tu dominio, se recomienda cambiarlo a `ALLOWED_HOSTS=api.tudominio.com,localhost,127.0.0.1`.
+> - **`CORS_ALLOW_ALL_ORIGINS=True`**: puede mantenerse en `True`, ya que el frontend React se autentica mediante **JWT** (`Authorization: Bearer ...`).
+> - **`CSRF_TRUSTED_ORIGINS` (Opcional)**: **no acepta `*`** en Django (exige esquema `https://` y dominio, o subdominio comodín tipo `https://*.tudominio.com`). Si no vas a iniciar sesión en `/admin/`, puedes **omitir o dejar vacía** esta variable sin afectar al frontend ni a la API.
+> - **Zona Horaria y Estáticos**: el backend opera con zona horaria `America/La_Paz` (Bolivia, UTC-4) y sirve estáticos con **WhiteNoise** (`CompressedStaticFilesStorage`) desde `/app/staticfiles`.
 
 ---
 
