@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Plus, Search, ShieldCheck, UserCog, Users, X } from 'lucide-react';
+import { useAuth } from '@/features/auth/context/AuthContext';
 import { RolesReadOnlyPanel } from '@/features/usuarios/components/RolesReadOnlyPanel';
 import { UsuarioFormModal } from '@/features/usuarios/components/UsuarioFormModal';
 import { UsuariosTable } from '@/features/usuarios/components/UsuariosTable';
@@ -7,10 +8,14 @@ import { useUsuarios } from '@/features/usuarios/hooks/useUsuarios';
 import type { Usuario } from '@/features/usuarios/types/usuario.types';
 import { Loader } from '@/shared/components/Loader';
 import { Pagination } from '@/shared/components/Pagination';
+import { ROLES } from '@/shared/rbac/permissions';
 
 type ActiveTab = 'usuarios' | 'roles';
 
 export function UsuariosRolesPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.numero_rol === ROLES.SUPER_ADMIN;
+
   const {
     usuarios,
     roles,
@@ -30,6 +35,13 @@ export function UsuariosRolesPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('usuarios');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUsuario, setEditingUsuario] = useState<Usuario | null>(null);
+
+  // Temporalmente oculto desde frontend: el rol Técnico no debe mostrarse ni asignarse por el momento
+  const visibleRoles = roles.filter((rol) => {
+    if (rol.numero_rol === ROLES.TECNICO) return false;
+    if (!isSuperAdmin && rol.numero_rol === ROLES.SUPER_ADMIN) return false;
+    return true;
+  });
 
   const openCreateModal = () => {
     setEditingUsuario(null);
@@ -97,7 +109,7 @@ export function UsuariosRolesPage() {
               ].join(' ')}
             >
               <ShieldCheck className="h-4 w-4" />
-              Roles del Sistema ({roles.length})
+              Roles del Sistema ({visibleRoles.length})
             </button>
           </div>
         </div>
@@ -152,7 +164,7 @@ export function UsuariosRolesPage() {
             />
           </>
         ) : (
-          <RolesReadOnlyPanel roles={roles} />
+          <RolesReadOnlyPanel roles={visibleRoles} />
         )}
       </div>
 

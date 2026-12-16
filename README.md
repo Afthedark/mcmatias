@@ -104,16 +104,22 @@ mcmatias/
 │   │   ├── layouts/AdminLayout/    # Sidebar AdminLTE, Header, Footer
 │   │   ├── shared/                 # Axios client, RBAC, alertas, formateadores, tema, UI común
 │   │   └── features/               # Arquitectura Feature-Based
-│   │       ├── auth/               # Login, ProtectedRoute, Unauthorized
+│   │       ├── auth/               # Login v2.0 con partículas, ProtectedRoute, Unauthorized
 │   │       ├── dashboard/          # KPIs, gráficos Chart.js, últimas operaciones
 │   │       ├── profile/            # Modal de Perfil y Ajustes
 │   │       ├── productos/          # Productos e Inventario unificado
+│   │       ├── almacenes/          # Gestión de almacenes por sucursal
 │   │       ├── categorias/         # Categorías de Productos y Servicios
-│   │       ├── ventas/             # POS, historial, pagos mixtos y boletas
-│   │       ├── servicios_tecnicos/ # Órdenes 4 pasos, fotos, pagos mixtos y boletas
+│   │       ├── caja/               # Caja Inicio, Arqueo físico y Egresos
+│   │       ├── ventas/             # POS, historial, pagos mixtos y boletas panorámicas
+│   │       ├── servicios_tecnicos/ # Órdenes 4 pasos, fotos, pagos mixtos y boletas panorámicas
 │   │       ├── clientes/           # Gestión de clientes
+│   │       ├── reportes_servicios/ # Reportes y exportación PDF/Excel de Servicios
+│   │       ├── reportes_ventas/    # Reportes y exportación PDF/Excel de Ventas
+│   │       ├── reportes_cobranzas/ # Cobranzas y Egresos (Desde/Hasta, PDF/Excel)
+│   │       ├── reportes_inventario/# Kardex de inventario (Ingresos, Cambios de Almacén, Ajustes)
 │   │       ├── sucursales/         # Gestión de sucursales
-│   │       └── usuarios/           # Usuarios y Roles (solo lectura)
+│   │       └── usuarios/           # Usuarios y Roles (roles de solo lectura)
 │   └── README.md                   # Documentación detallada del frontend
 │
 └── frontend_old/                   # Versión anterior (HTML/Bootstrap/JS Vanilla - referencia)
@@ -202,16 +208,18 @@ mcmatias/
 - [x] Nuevo Frontend **React 19 + Vite + TypeScript + Tailwind CSS v4** (Feature-Based)
 - [x] Autenticación JWT con auto-refresh, RBAC completo y Modal de Perfil/Ajustes
 - [x] Dashboard con KPIs reales y 4 gráficos Chart.js (Día/Mes)
-- [x] **Productos e Inventario unificado** (stock por sucursal, stock ilimitado, fotos + cámara + eliminar foto)
+- [x] **Productos e Inventario unificado** (stock por almacén/sucursal, stock ilimitado, fotos + cámara + eliminar foto)
+- [x] **Almacenes por Sucursal** (`/almacenes`) y **Reportes de Inventario / Kardex** (`/reportes-inventario`: ingresos, ajustes, cambios de almacén en misma sucursal y trazabilidad de ventas)
+- [x] **Caja Inicio y Arqueo de Caja** (`/caja-inicio`): apertura diaria, registro obligatorio de órdenes en caja abierta y cotejo físico al cierre
+- [x] **Cobranzas y Egresos de Caja** (`/reportes-cobranzas`): salidas de dinero con nota obligatoria, rango Desde–Hasta y exportación PDF/Excel
 - [x] **Categorías de Productos** y **Categorías de Servicios** independientes
-- [x] **Ventas (POS)** con pasos numerados, pagos **Efectivo / QR / Mixto**, anulación y boletas imprimibles
-- [x] **Servicios Técnicos** (4 pasos, 3 fotos, pagos **Efectivo / QR / Mixto**, anulación y boletas imprimibles)
-- [x] **Clientes**, **Sucursales** y **Usuarios y Roles** (roles de solo lectura)
-- [x] Búsqueda 100% server-side y Soft Delete estandarizado en todos los módulos
+- [x] **Ventas (POS)** con pasos numerados, pagos **Efectivo / QR / Mixto**, anulación y boletas panorámicas (`21×9 cm`) por defecto
+- [x] **Servicios Técnicos** (4 pasos, 3 fotos, pagos **Efectivo / QR / Mixto**, anulación y boletas panorámicas `21.5×9 cm` por defecto)
+- [x] **Reportes de Servicios Técnicos** (`/reportes-servicios`) y **Reportes de Ventas** (`/reportes-ventas`) con gráficos Chart.js y exportación PDF/Excel estilizada
+- [x] **Clientes**, **Sucursales** y **Usuarios y Roles** (roles de solo lectura, edición de contraseña corregida)
+- [x] UI v2.0: Login con partículas tecnológicas, animaciones en Sidebar, tema claro por defecto y búsqueda 100% server-side
 
-### 🚧 Pendiente por Migrar al Nuevo Frontend
-- [ ] Módulo **Reportes de Servicios Técnicos** (`/reportes-servicios`)
-- [ ] Módulo **Reportes de Ventas** (`/reportes-ventas`)
+> ✅ **Migración del Frontend Completada al 100%**: todos los módulos planificados están implementados en `frontend/`.
 
 ---
 

@@ -1,4 +1,6 @@
 import {
+  ArrowLeftRight,
+  Banknote,
   BarChart3,
   BookmarkCheck,
   LayoutDashboard,
@@ -8,6 +10,8 @@ import {
   Tags,
   UserCog,
   Users,
+  Wallet,
+  Warehouse,
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -34,6 +38,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: 'Logística',
     items: [
       { path: '/productos', label: 'Productos e Inventario', icon: Package },
+      { path: '/almacenes', label: 'Almacenes', icon: Warehouse },
       {
         path: '/categorias-productos',
         label: 'Categorías Productos',
@@ -44,6 +49,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
   {
     title: 'Ventas & Clientes',
     items: [
+      { path: '/caja-inicio', label: 'Caja Inicio', icon: Wallet },
       { path: '/ventas', label: 'Ventas', icon: ShoppingCart },
       { path: '/servicios-tecnicos', label: 'Servicios Técnicos', icon: Wrench },
       {
@@ -63,6 +69,16 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
         icon: Wrench,
       },
       { path: '/reportes-ventas', label: 'Reportes Ventas', icon: BarChart3 },
+      {
+        path: '/reportes-cobranzas',
+        label: 'Cobranzas y Egresos',
+        icon: Banknote,
+      },
+      {
+        path: '/reportes-inventario',
+        label: 'Reportes Inventario',
+        icon: ArrowLeftRight,
+      },
     ],
   },
   {

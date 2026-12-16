@@ -118,11 +118,28 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 | `/api/ventas/` | 🔒 Aislado | 🔍 `numero_boleta`, `id_cliente__nombre_apellido`, `id_cliente__cedula_identidad` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, `PATCH /anular/` |
 | `/api/detalle_ventas/` | Relación | - | `?id_venta=X`, valida/descuenta stock (omite descuento si `stock_ilimitado=True`) |
 | `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, 3 fotos, `PATCH /anular/` |
-| `/api/reportes/ventas/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación |
-| `/api/reportes/servicios/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación |
+| `/api/almacenes/` | 🔒 Aislado | 🔍 `nombre`, `ubicacion`, `id_sucursal__nombre` | Almacenes por sucursal, `es_principal`, soft delete + `PATCH /reactivar/` |
+| `/api/caja_inicio/` | 🔒 Aislado | 🔍 `id_usuario__nombre_apellido`, `observaciones`, `id_sucursal__nombre` | Apertura de jornada, `GET /estado_actual/` (arqueo en vivo), `PATCH /{id}/cerrar/` |
+| `/api/egresos_caja/` | 🔒 Aislado | 🔍 `concepto`, `nota`, `numero_comprobante`, `id_usuario__nombre_apellido` | Salidas de dinero con nota obligatoria vinculadas a caja abierta, `PATCH /{id}/anular/` |
+| `/api/movimientos_inventario/` | 🔒 Aislado | 🔍 `id_producto__nombre_producto`, `codigo_barras`, `motivo`, `referencia` | Kardex: `GET /resumen/`, `POST /registrar_ingreso/`, `POST /ajustar_inventario/`, `POST /transferir/` |
+| `/api/reportes/ventas/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación PDF/Excel estilizada |
+| `/api/reportes/servicios/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación PDF/Excel estilizada |
+| `/api/reportes/cobranzas/{dashboard,pdf,excel}/` | Reporte | - | Cobranzas y Egresos (`fecha_desde`/`fecha_hasta`), sucursal y exportación PDF/Excel |
+| `/api/reportes/inventario/{pdf,excel}/` | Reporte | - | Exportación PDF/Excel del Kardex de inventario |
 
 ## ✨ Actualizaciones Recientes
 
+- **Almacenes por Sucursal y Kardex de Inventario (Migraciones `0026`–`0029`)**:
+  - Modelo `Almacen` separado de `Sucursal` (con creación automática de *Almacén Principal* por sucursal).
+  - `Inventario` y `MovimientoInventario` vinculados a `id_almacen`, con trazabilidad automática en ajustes, ventas y anulaciones, más acciones `registrar_ingreso`, `ajustar_inventario` y `transferir` (entre almacenes de la misma sucursal).
+- **Caja Inicio, Arqueo Físico y Egresos (Migraciones `0023`–`0025`)**:
+  - Modelo `CajaInicio` con validación obligatoria de caja abierta al crear Ventas o Servicios Técnicos, cálculo en tiempo real de efectivo esperado y cotejo contra dinero físico contado al cerrar.
+  - Modelo `EgresoCaja` con nota obligatoria y descuento automático del efectivo esperado en el arqueo.
+- **Reportes de Cobranzas y Excel Corporativo**:
+  - Endpoints `/api/reportes/cobranzas/{dashboard,pdf,excel}/` y `/api/reportes/inventario/{pdf,excel}/`.
+  - Rediseño profesional con `openpyxl.styles` para todos los Excel (Ventas, Servicios, Cobranzas e Inventario): banner corporativo, metadatos con Sucursal y Período, resúmenes, formato `"Bs "#,##0.00`, filas cebra y totales.
+- **Edición de Usuarios corregida**:
+  - `UsuarioSerializer.update()` implementado con `set_password()` para hashear contraseñas al editar, `password` opcional en edición y acceso a usuarios inactivos en `PATCH /api/usuarios/{id}/`.
 - **Migración a PostgreSQL**: Soporte nativo con `psycopg[binary]` y `dj-database-url` vía `DATABASE_URL` y zona horaria `America/La_Paz`.
 - **Productos e Inventario Unificados**:
   - Campo `stock_ilimitado` en `Producto` (migración `0020_producto_stock_ilimitado`).

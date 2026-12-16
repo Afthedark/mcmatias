@@ -1,4 +1,4 @@
-import { FileText, Printer, Receipt, ScrollText, X } from 'lucide-react';
+import { Printer, ScrollText, X } from 'lucide-react';
 import type { FormatoBoleta, Venta } from '@/features/ventas/types/venta.types';
 
 interface FormatoBoletaModalProps {
@@ -14,24 +14,25 @@ export function FormatoBoletaModal({
 }: FormatoBoletaModalProps) {
   if (!venta) return null;
 
+  // Temporal hasta nuevo aviso: solo se habilita el formato Panorámica 21 × 9 cm (talonario horizontal)
   const formatos: Array<{
     id: FormatoBoleta;
     title: string;
     subtitle: string;
-    icon: typeof Receipt;
+    icon: typeof ScrollText;
   }> = [
-    {
-      id: 'ticket',
-      title: 'Ticket 80mm',
-      subtitle: 'Impresora térmica de recibos',
-      icon: Receipt,
-    },
-    {
-      id: 'a4',
-      title: 'Boleta A4',
-      subtitle: 'Hoja carta / A4 completa',
-      icon: FileText,
-    },
+    // {
+    //   id: 'ticket',
+    //   title: 'Ticket 80mm',
+    //   subtitle: 'Impresora térmica de recibos',
+    //   icon: Receipt,
+    // },
+    // {
+    //   id: 'a4',
+    //   title: 'Boleta A4',
+    //   subtitle: 'Hoja carta / A4 completa',
+    //   icon: FileText,
+    // },
     {
       id: 'panoramica',
       title: 'Panorámica 21 × 9 cm',

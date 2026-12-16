@@ -6,7 +6,10 @@ from django.db.models import Sum, Count, F, Q
 from django.utils import timezone
 from django.http import HttpResponse
 from datetime import datetime, time
+from calendar import monthrange
 import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from decimal import Decimal
 from collections import defaultdict
 from reportlab.pdfgen import canvas
@@ -16,7 +19,7 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib.styles import getSampleStyleSheet
 import io
 
-from .models import Venta, ServicioTecnico, Sucursal
+from .models import Venta, ServicioTecnico, Sucursal, EgresoCaja, MovimientoInventario
 
 class ReporteBaseView(APIView):
     permission_classes = [IsAuthenticated]
@@ -53,6 +56,69 @@ class ReporteBaseView(APIView):
         else:
             # Otros roles: forzados a su sucursal
             return user.id_sucursal.id_sucursal
+
+    def get_nombre_sucursal(self, sucursal_id):
+        if sucursal_id:
+            return (
+                Sucursal.objects.filter(pk=sucursal_id)
+                .values_list('nombre', flat=True)
+                .first()
+                or 'Sucursal'
+            )
+        return 'Todas las Sucursales'
+
+
+EXCEL_CURRENCY_FMT = '"Bs "#,##0.00'
+
+
+def get_excel_styles():
+    thin = Side(style='thin', color='CBD5E1')
+    return {
+        'border': Border(left=thin, right=thin, top=thin, bottom=thin),
+        'fill_title': PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid'),
+        'fill_meta': PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid'),
+        'fill_summary': PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid'),
+        'fill_zebra': PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid'),
+        'fill_total': PatternFill(start_color='E2E8F0', end_color='E2E8F0', fill_type='solid'),
+        'font_title': Font(name='Calibri', size=14, bold=True, color='FFFFFF'),
+        'font_header': Font(name='Calibri', size=10, bold=True, color='FFFFFF'),
+        'font_bold': Font(name='Calibri', size=10, bold=True, color='0F172A'),
+        'font_regular': Font(name='Calibri', size=10, color='1E293B'),
+    }
+
+
+def apply_excel_banner(ws, total_cols, title_text, sucursal_name, periodo_text, styles):
+    last_col = get_column_letter(total_cols)
+    ws.merge_cells(f'A1:{last_col}1')
+    ws['A1'] = title_text
+    ws['A1'].font = styles['font_title']
+    ws['A1'].fill = styles['fill_title']
+    ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
+    ws.row_dimensions[1].height = 28
+
+    generado_str = timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M')
+    ws['A2'] = 'Sucursal:'
+    ws['B2'] = sucursal_name
+    ws['D2'] = 'Período:'
+    ws['E2'] = periodo_text
+    ws['G2'] = 'Generado:'
+    ws['H2'] = generado_str
+    for ref in ('A2', 'D2', 'G2'):
+        ws[ref].font = styles['font_bold']
+        ws[ref].fill = styles['fill_meta']
+    for ref in ('B2', 'E2', 'H2'):
+        ws[ref].font = styles['font_regular']
+
+
+def auto_fit_excel_columns(ws, start_row, end_row, total_cols, max_width=36):
+    for col_idx in range(1, total_cols + 1):
+        col_letter = get_column_letter(col_idx)
+        max_len = 11
+        for row_i in range(start_row, end_row + 1):
+            val = ws.cell(row=row_i, column=col_idx).value
+            if val is not None:
+                max_len = max(max_len, len(str(val)))
+        ws.column_dimensions[col_letter].width = min(max_len + 4, max_width)
 
 class ReporteVentasDashboardView(ReporteBaseView):
     def get(self, request):
@@ -298,54 +364,122 @@ class ReporteVentasExcelView(ReporteBaseView):
     def get(self, request):
         fecha_desde, fecha_hasta = self.get_fechas_filtro(request)
         sucursal_id = self.get_sucursal_filtro(request)
-        
+        nombre_sucursal = self.get_nombre_sucursal(sucursal_id)
+
         queryset = Venta.objects.filter(
             fecha_venta__range=(fecha_desde, fecha_hasta)
-        ).select_related('id_cliente', 'id_usuario', 'id_sucursal').order_by('-fecha_venta')
-        
+        ).select_related('id_cliente', 'id_usuario', 'id_sucursal').prefetch_related('detalleventa_set').order_by('-fecha_venta')
+
         if sucursal_id:
             queryset = queryset.filter(id_sucursal_id=sucursal_id)
-            
-        # Crear Workbook
+
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Reporte Ventas"
-        
-        # Headers
-        headers = ['#', 'Fecha', 'Boleta', 'Cliente', 'Vendedor', 'Sucursal', 
-                   'Tipo Pago', 'Estado', 'Motivo Anulacion', 
-                   'Precio Compra', 'Precio Venta', 'Ganancia']
-        ws.append(headers)
-        
-        # Pre-fetch para optimizar
-        queryset = queryset.prefetch_related('detalleventa_set')
-        
-        for idx, v in enumerate(queryset, start=1):
-            precio_compra_total = 0
-            precio_venta_total = 0
-            
-            if v.estado == 'Completada':
-                for det in v.detalleventa_set.all():
-                    precio_compra_total += (det.costo_unitario * det.cantidad)
-                    precio_venta_total += (det.precio_venta * det.cantidad)
-            
-            ganancia = precio_venta_total - precio_compra_total
 
-            ws.append([
+        styles = get_excel_styles()
+        fill_hdr = PatternFill(start_color='1D4ED8', end_color='1D4ED8', fill_type='solid')
+        periodo_str = f"{timezone.localtime(fecha_desde).strftime('%d/%m/%Y')} - {timezone.localtime(fecha_hasta).strftime('%d/%m/%Y')}"
+        apply_excel_banner(ws, 12, 'MULTICENTRO MATIAS — REPORTE DE VENTAS', nombre_sucursal, periodo_str, styles)
+
+        total_compra_global = 0.0
+        total_venta_global = 0.0
+        total_ganancia_global = 0.0
+        completadas_count = 0
+        anuladas_count = 0
+
+        rows_buffer = []
+        for idx, v in enumerate(queryset, start=1):
+            precio_compra_total = 0.0
+            precio_venta_total = 0.0
+
+            if v.estado == 'Completada':
+                completadas_count += 1
+                for det in v.detalleventa_set.all():
+                    precio_compra_total += float(det.costo_unitario * det.cantidad)
+                    precio_venta_total += float(det.precio_venta * det.cantidad)
+            else:
+                anuladas_count += 1
+
+            ganancia = precio_venta_total - precio_compra_total
+            total_compra_global += precio_compra_total
+            total_venta_global += precio_venta_total
+            total_ganancia_global += ganancia
+
+            rows_buffer.append([
                 idx,
                 timezone.localtime(v.fecha_venta).strftime('%d/%m/%Y %H:%M'),
-                v.numero_boleta,
-                v.id_cliente.nombre_apellido if v.id_cliente else '',
-                v.id_usuario.nombre_apellido if v.id_usuario else '',
-                v.id_sucursal.nombre if v.id_sucursal else '',
+                v.numero_boleta or f"VTA-{v.id_venta}",
+                v.id_cliente.nombre_apellido if v.id_cliente else 'Público General',
+                v.id_usuario.nombre_apellido if v.id_usuario else '-',
+                v.id_sucursal.nombre if v.id_sucursal else '-',
                 v.tipo_pago,
                 v.estado,
                 v.motivo_anulacion or '',
-                float(precio_compra_total),
-                float(precio_venta_total),
-                float(ganancia)
+                precio_compra_total,
+                precio_venta_total,
+                ganancia,
             ])
-            
+
+        # Resumen Financiero
+        ws.merge_cells('A4:F4')
+        ws['A4'] = 'RESUMEN FINANCIERO DE VENTAS'
+        ws['A4'].font = styles['font_header']
+        ws['A4'].fill = styles['fill_summary']
+        ws.row_dimensions[4].height = 22
+
+        summary_rows = [
+            ('Total Vendido', total_venta_global, 'Costo Total', total_compra_global, 'Ganancia Neta', total_ganancia_global),
+            ('Ventas Completadas', completadas_count, 'Ventas Anuladas', anuladas_count, 'Total Registros', completadas_count + anuladas_count),
+        ]
+        for r_idx, row_vals in enumerate(summary_rows, start=5):
+            for c_idx, val in enumerate(row_vals, start=1):
+                cell = ws.cell(row=r_idx, column=c_idx, value=val)
+                cell.border = styles['border']
+                if c_idx in (1, 3, 5):
+                    cell.font = styles['font_bold']
+                    cell.fill = styles['fill_meta']
+                else:
+                    cell.font = styles['font_bold'] if r_idx == 5 and c_idx in (2, 6) else styles['font_regular']
+                    if r_idx == 5:
+                        cell.number_format = EXCEL_CURRENCY_FMT
+
+        # Tabla principal
+        start_row = 8
+        headers = ['#', 'Fecha', 'Boleta', 'Cliente', 'Vendedor', 'Sucursal', 'Tipo Pago', 'Estado', 'Motivo Anulación', 'Precio Compra', 'Precio Venta', 'Ganancia']
+        ws.row_dimensions[start_row].height = 22
+        for c_idx, h in enumerate(headers, start=1):
+            cell = ws.cell(row=start_row, column=c_idx, value=h)
+            cell.font = styles['font_header']
+            cell.fill = fill_hdr
+            cell.alignment = Alignment(horizontal='center', vertical='center')
+            cell.border = styles['border']
+
+        curr_row = start_row + 1
+        for idx, row_data in enumerate(rows_buffer):
+            for c_idx, val in enumerate(row_data, start=1):
+                cell = ws.cell(row=curr_row, column=c_idx, value=val)
+                cell.font = styles['font_regular']
+                cell.border = styles['border']
+                if idx % 2 == 1:
+                    cell.fill = styles['fill_zebra']
+                if c_idx in (10, 11, 12):
+                    cell.number_format = EXCEL_CURRENCY_FMT
+                    cell.alignment = Alignment(horizontal='right', vertical='center')
+            curr_row += 1
+
+        # Fila Totales
+        ws.cell(row=curr_row, column=1, value='TOTALES').font = styles['font_bold']
+        for c_idx in range(1, 13):
+            ws.cell(row=curr_row, column=c_idx).fill = styles['fill_total']
+            ws.cell(row=curr_row, column=c_idx).border = styles['border']
+        for col_i, val in ((10, total_compra_global), (11, total_venta_global), (12, total_ganancia_global)):
+            t_cell = ws.cell(row=curr_row, column=col_i, value=val)
+            t_cell.font = styles['font_bold']
+            t_cell.number_format = EXCEL_CURRENCY_FMT
+
+        auto_fit_excel_columns(ws, 2, curr_row, 12)
+
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename=ventas_{timezone.localdate().strftime("%Y%m%d")}.xlsx'
         wb.save(response)
@@ -499,36 +633,769 @@ class ReporteServiciosExcelView(ReporteBaseView):
     def get(self, request):
         fecha_desde, fecha_hasta = self.get_fechas_filtro(request)
         sucursal_id = self.get_sucursal_filtro(request)
-        
+        nombre_sucursal = self.get_nombre_sucursal(sucursal_id)
+
         queryset = ServicioTecnico.objects.filter(
             fecha_inicio__range=(fecha_desde, fecha_hasta)
-        ).order_by('-fecha_inicio')
-        
+        ).select_related('id_cliente', 'id_sucursal', 'id_tecnico_asignado').order_by('-fecha_inicio')
+
         if sucursal_id:
             queryset = queryset.filter(id_sucursal_id=sucursal_id)
-            
+
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = "Servicios"
-        
-        headers = ['#', 'Nro Servicio', 'Fecha Recepción', 'Fecha Entrega', 'Cliente', 'Dispositivo', 'Problema', 'Estado', 'Tec. asignado', 'Costo']
-        ws.append(headers)
-        
+        ws.title = "Servicios Técnicos"
+
+        styles = get_excel_styles()
+        fill_hdr = PatternFill(start_color='0369A1', end_color='0369A1', fill_type='solid')
+        periodo_str = f"{timezone.localtime(fecha_desde).strftime('%d/%m/%Y')} - {timezone.localtime(fecha_hasta).strftime('%d/%m/%Y')}"
+        apply_excel_banner(ws, 12, 'MULTICENTRO MATIAS — REPORTE DE SERVICIOS TÉCNICOS', nombre_sucursal, periodo_str, styles)
+
+        monto_entregado = 0.0
+        monto_retirar = 0.0
+        monto_reparacion = 0.0
+        total_adelantos = 0.0
+        total_costos = 0.0
+
+        rows_buffer = []
         for idx, s in enumerate(queryset, start=1):
-            ws.append([
+            costo_val = float(s.costo_estimado or 0)
+            adelanto_val = float(s.adelanto or 0)
+
+            if s.estado == 'Entregado':
+                monto_entregado += costo_val
+            elif s.estado == 'Para Retirar':
+                monto_retirar += costo_val
+            elif s.estado == 'En Reparación':
+                monto_reparacion += costo_val
+
+            if s.estado != 'Anulado':
+                total_adelantos += adelanto_val
+                total_costos += costo_val
+
+            rows_buffer.append([
                 idx,
-                s.numero_servicio,
+                s.numero_servicio or f"ST-{s.id_servicio}",
                 timezone.localtime(s.fecha_inicio).strftime('%d/%m/%Y %H:%M') if s.fecha_inicio else '',
-                timezone.localtime(s.fecha_entrega).strftime('%d/%m/%Y %H:%M') if s.fecha_entrega else '',
-                s.id_cliente.nombre_apellido if s.id_cliente else '',
-                f"{s.marca_dispositivo} {s.modelo_dispositivo}",
+                timezone.localtime(s.fecha_entrega).strftime('%d/%m/%Y %H:%M') if s.fecha_entrega else '-',
+                s.id_sucursal.nombre if s.id_sucursal else '-',
+                s.id_cliente.nombre_apellido if s.id_cliente else '-',
+                f"{s.marca_dispositivo} {s.modelo_dispositivo}".strip(),
                 s.descripcion_problema,
                 s.estado,
-                s.id_tecnico_asignado.nombre_apellido if s.id_tecnico_asignado else '',
-                float(s.costo_estimado)
+                s.id_tecnico_asignado.nombre_apellido if s.id_tecnico_asignado else 'Sin asignar',
+                adelanto_val,
+                costo_val,
             ])
-            
+
+        # Resumen de Servicios
+        ws.merge_cells('A4:F4')
+        ws['A4'] = 'RESUMEN DE SERVICIOS TÉCNICOS'
+        ws['A4'].font = styles['font_header']
+        ws['A4'].fill = styles['fill_summary']
+        ws.row_dimensions[4].height = 22
+
+        summary_rows = [
+            ('Entregados', monto_entregado, 'Para Retirar', monto_retirar, 'En Reparación', monto_reparacion),
+            ('Adelantos Recibidos', total_adelantos, 'Costo Activo Total', total_costos, 'Total Órdenes', len(rows_buffer)),
+        ]
+        for r_idx, row_vals in enumerate(summary_rows, start=5):
+            for c_idx, val in enumerate(row_vals, start=1):
+                cell = ws.cell(row=r_idx, column=c_idx, value=val)
+                cell.border = styles['border']
+                if c_idx in (1, 3, 5):
+                    cell.font = styles['font_bold']
+                    cell.fill = styles['fill_meta']
+                else:
+                    cell.font = styles['font_bold'] if r_idx == 5 and c_idx == 2 else styles['font_regular']
+                    if not (r_idx == 6 and c_idx == 6):
+                        cell.number_format = EXCEL_CURRENCY_FMT
+
+        # Tabla principal
+        start_row = 8
+        headers = ['#', 'Nro Servicio', 'Fecha Recepción', 'Fecha Entrega', 'Sucursal', 'Cliente', 'Dispositivo', 'Problema', 'Estado', 'Téc. Asignado', 'Adelanto', 'Costo']
+        ws.row_dimensions[start_row].height = 22
+        for c_idx, h in enumerate(headers, start=1):
+            cell = ws.cell(row=start_row, column=c_idx, value=h)
+            cell.font = styles['font_header']
+            cell.fill = fill_hdr
+            cell.alignment = Alignment(horizontal='center', vertical='center')
+            cell.border = styles['border']
+
+        curr_row = start_row + 1
+        for idx, row_data in enumerate(rows_buffer):
+            for c_idx, val in enumerate(row_data, start=1):
+                cell = ws.cell(row=curr_row, column=c_idx, value=val)
+                cell.font = styles['font_regular']
+                cell.border = styles['border']
+                if idx % 2 == 1:
+                    cell.fill = styles['fill_zebra']
+                if c_idx in (11, 12):
+                    cell.number_format = EXCEL_CURRENCY_FMT
+                    cell.alignment = Alignment(horizontal='right', vertical='center')
+            curr_row += 1
+
+        # Fila Totales
+        ws.cell(row=curr_row, column=1, value='TOTALES (ACTIVOS)').font = styles['font_bold']
+        for c_idx in range(1, 13):
+            ws.cell(row=curr_row, column=c_idx).fill = styles['fill_total']
+            ws.cell(row=curr_row, column=c_idx).border = styles['border']
+        for col_i, val in ((11, total_adelantos), (12, total_costos)):
+            t_cell = ws.cell(row=curr_row, column=col_i, value=val)
+            t_cell.font = styles['font_bold']
+            t_cell.number_format = EXCEL_CURRENCY_FMT
+
+        auto_fit_excel_columns(ws, 2, curr_row, 12)
+
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename=servicios_{timezone.localdate().strftime("%Y%m%d")}.xlsx'
         wb.save(response)
+        return response
+
+
+# --- COBRANZAS Y EGRESOS ---
+
+class CobranzasBaseView(ReporteBaseView):
+    def get_rango_cobranzas(self, request):
+        hoy = timezone.localdate()
+        fecha_desde_str = request.query_params.get('fecha_desde')
+        fecha_hasta_str = request.query_params.get('fecha_hasta')
+
+        if fecha_desde_str:
+            try:
+                fecha_desde = datetime.strptime(str(fecha_desde_str), '%Y-%m-%d').date()
+            except ValueError:
+                fecha_desde = hoy
+        else:
+            fecha_desde = hoy
+
+        if fecha_hasta_str:
+            try:
+                fecha_hasta = datetime.strptime(str(fecha_hasta_str), '%Y-%m-%d').date()
+            except ValueError:
+                fecha_hasta = fecha_desde
+        else:
+            fecha_hasta = fecha_desde
+
+        if fecha_hasta < fecha_desde:
+            fecha_desde, fecha_hasta = fecha_hasta, fecha_desde
+
+        es_mismo_dia = fecha_desde == fecha_hasta
+        periodo = 'diario' if es_mismo_dia else 'rango'
+        etiqueta = (
+            fecha_desde.strftime('%d/%m/%Y')
+            if es_mismo_dia
+            else f"{fecha_desde.strftime('%d/%m/%Y')} - {fecha_hasta.strftime('%d/%m/%Y')}"
+        )
+
+        desde_dt = timezone.make_aware(datetime.combine(fecha_desde, time.min))
+        hasta_dt = timezone.make_aware(datetime.combine(fecha_hasta, time.max))
+        return periodo, desde_dt, hasta_dt, etiqueta
+
+    def _venta_montos(self, v):
+        if v.tipo_pago == 'Mixto':
+            efec = v.monto_efectivo or Decimal('0')
+            qr = v.monto_qr or Decimal('0')
+        elif v.tipo_pago == 'QR':
+            efec = Decimal('0')
+            qr = v.monto_qr if (v.monto_qr or Decimal('0')) > 0 else (v.total_venta or Decimal('0'))
+        else:
+            efec = v.monto_efectivo if (v.monto_efectivo or Decimal('0')) > 0 else (v.total_venta or Decimal('0'))
+            qr = Decimal('0')
+        return efec, qr
+
+    def _servicio_montos(self, s):
+        if s.tipo_pago == 'Mixto':
+            efec = s.monto_efectivo or Decimal('0')
+            qr = s.monto_qr or Decimal('0')
+        elif s.tipo_pago == 'QR':
+            efec = Decimal('0')
+            qr = s.monto_qr if (s.monto_qr or Decimal('0')) > 0 else (s.adelanto or Decimal('0'))
+        else:
+            efec = s.monto_efectivo if (s.monto_efectivo or Decimal('0')) > 0 else (s.adelanto or Decimal('0'))
+            qr = Decimal('0')
+        return efec, qr
+
+    def build_cobranzas_payload(self, request):
+        periodo, desde_dt, hasta_dt, etiqueta = self.get_rango_cobranzas(request)
+        sucursal_id = self.get_sucursal_filtro(request)
+
+        ventas_qs = (
+            Venta.objects.select_related('id_cliente', 'id_usuario', 'id_sucursal')
+            .filter(estado='Completada', fecha_venta__range=(desde_dt, hasta_dt))
+            .order_by('-fecha_venta')
+        )
+        servicios_qs = (
+            ServicioTecnico.objects.select_related('id_cliente', 'id_usuario', 'id_sucursal')
+            .exclude(estado='Anulado')
+            .filter(fecha_inicio__range=(desde_dt, hasta_dt))
+            .order_by('-fecha_inicio')
+        )
+        egresos_qs = (
+            EgresoCaja.objects.select_related('id_usuario', 'id_sucursal')
+            .filter(fecha_egreso__range=(desde_dt, hasta_dt))
+            .order_by('-fecha_egreso')
+        )
+
+        if sucursal_id:
+            ventas_qs = ventas_qs.filter(id_sucursal_id=sucursal_id)
+            servicios_qs = servicios_qs.filter(id_sucursal_id=sucursal_id)
+            egresos_qs = egresos_qs.filter(id_sucursal_id=sucursal_id)
+            nombre_sucursal = (
+                Sucursal.objects.filter(pk=sucursal_id)
+                .values_list('nombre', flat=True)
+                .first()
+                or 'Sucursal'
+            )
+        else:
+            nombre_sucursal = 'Todas las Sucursales'
+
+        cobrado_efectivo = Decimal('0')
+        cobrado_qr = Decimal('0')
+        movimientos_cobranzas = []
+
+        evolucion_ingresos = defaultdict(float)
+        evolucion_egresos = defaultdict(float)
+
+        def bucket_key(dt):
+            local_dt = timezone.localtime(dt)
+            return local_dt.strftime('%H:00') if periodo == 'diario' else local_dt.strftime('%d/%m')
+
+        for v in ventas_qs:
+            efec, qr = self._venta_montos(v)
+            total = efec + qr
+            cobrado_efectivo += efec
+            cobrado_qr += qr
+            evolucion_ingresos[bucket_key(v.fecha_venta)] += float(total)
+            movimientos_cobranzas.append({
+                'id': f"V-{v.id_venta}",
+                'tipo': 'Venta',
+                'documento': v.numero_boleta or f"VTA-{v.id_venta}",
+                'fecha': timezone.localtime(v.fecha_venta).isoformat(),
+                'cliente': v.id_cliente.nombre_apellido if v.id_cliente else 'Público General',
+                'usuario': v.id_usuario.nombre_apellido if v.id_usuario else '-',
+                'sucursal': v.id_sucursal.nombre if v.id_sucursal else '-',
+                'tipo_pago': v.tipo_pago,
+                'monto_efectivo': float(efec),
+                'monto_qr': float(qr),
+                'total': float(total),
+            })
+
+        for s in servicios_qs:
+            efec, qr = self._servicio_montos(s)
+            total = efec + qr
+            if total <= 0:
+                continue
+            cobrado_efectivo += efec
+            cobrado_qr += qr
+            evolucion_ingresos[bucket_key(s.fecha_inicio)] += float(total)
+            movimientos_cobranzas.append({
+                'id': f"S-{s.id_servicio}",
+                'tipo': 'Servicio Técnico',
+                'documento': s.numero_servicio or f"ST-{s.id_servicio}",
+                'fecha': timezone.localtime(s.fecha_inicio).isoformat(),
+                'cliente': s.id_cliente.nombre_apellido if s.id_cliente else '-',
+                'usuario': s.id_usuario.nombre_apellido if s.id_usuario else '-',
+                'sucursal': s.id_sucursal.nombre if s.id_sucursal else '-',
+                'tipo_pago': s.tipo_pago,
+                'monto_efectivo': float(efec),
+                'monto_qr': float(qr),
+                'total': float(total),
+            })
+
+        movimientos_cobranzas.sort(key=lambda item: item['fecha'], reverse=True)
+
+        egresos_efectivo = Decimal('0')
+        egresos_qr = Decimal('0')
+        cantidad_egresos_activos = 0
+        movimientos_egresos = []
+
+        for e in egresos_qs:
+            monto_dec = e.monto or Decimal('0')
+            if e.estado == 'Activo':
+                cantidad_egresos_activos += 1
+                if e.metodo_pago == 'QR':
+                    egresos_qr += monto_dec
+                else:
+                    egresos_efectivo += monto_dec
+                evolucion_egresos[bucket_key(e.fecha_egreso)] += float(monto_dec)
+
+            movimientos_egresos.append({
+                'id_egreso': e.id_egreso,
+                'id_caja': e.id_caja_id,
+                'fecha': timezone.localtime(e.fecha_egreso).isoformat(),
+                'concepto': e.concepto,
+                'categoria': e.categoria,
+                'metodo_pago': e.metodo_pago,
+                'monto': float(monto_dec),
+                'numero_comprobante': e.numero_comprobante or '',
+                'nota': e.nota,
+                'usuario': e.id_usuario.nombre_apellido if e.id_usuario else '-',
+                'sucursal': e.id_sucursal.nombre if e.id_sucursal else '-',
+                'estado': e.estado,
+                'motivo_anulacion': e.motivo_anulacion or '',
+            })
+
+        total_cobrado = cobrado_efectivo + cobrado_qr
+        total_egresos = egresos_efectivo + egresos_qr
+        saldo_neto = total_cobrado - total_egresos
+
+        all_buckets = sorted(set(evolucion_ingresos.keys()) | set(evolucion_egresos.keys()))
+
+        return {
+            'periodo': periodo,
+            'etiqueta_periodo': etiqueta,
+            'nombre_sucursal': nombre_sucursal,
+            'kpis': {
+                'total_cobrado': float(total_cobrado),
+                'cobrado_efectivo': float(cobrado_efectivo),
+                'cobrado_qr': float(cobrado_qr),
+                'total_egresos': float(total_egresos),
+                'egresos_efectivo': float(egresos_efectivo),
+                'egresos_qr': float(egresos_qr),
+                'saldo_neto': float(saldo_neto),
+                'cantidad_cobranzas': len(movimientos_cobranzas),
+                'cantidad_egresos': cantidad_egresos_activos,
+            },
+            'grafico_evolucion': {
+                'labels': all_buckets,
+                'ingresos': [evolucion_ingresos[b] for b in all_buckets],
+                'egresos': [evolucion_egresos[b] for b in all_buckets],
+            },
+            'grafico_metodos': {
+                'labels': ['Efectivo', 'QR'],
+                'data': [float(cobrado_efectivo), float(cobrado_qr)],
+            },
+            'movimientos_cobranzas': movimientos_cobranzas,
+            'movimientos_egresos': movimientos_egresos,
+        }
+
+
+class ReporteCobranzasDashboardView(CobranzasBaseView):
+    def get(self, request):
+        return Response(self.build_cobranzas_payload(request))
+
+
+class ReporteCobranzasPDFView(CobranzasBaseView):
+    def get(self, request):
+        payload = self.build_cobranzas_payload(request)
+        kpis = payload['kpis']
+
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=letter)
+        styles = getSampleStyleSheet()
+        elements = []
+
+        elements.append(
+            Paragraph(
+                f"Reporte de Cobranzas y Egresos ({payload['etiqueta_periodo']})",
+                styles['Title'],
+            )
+        )
+        elements.append(
+            Paragraph(
+                f"<b>Sucursal:</b> {payload['nombre_sucursal']}",
+                styles['Normal'],
+            )
+        )
+        elements.append(Spacer(1, 10))
+
+        resumen_data = [
+            ['Total Cobrado', f"Bs {kpis['total_cobrado']:.2f}", 'Cobrado Efectivo', f"Bs {kpis['cobrado_efectivo']:.2f}"],
+            ['Total Egresos', f"Bs {kpis['total_egresos']:.2f}", 'Cobrado QR', f"Bs {kpis['cobrado_qr']:.2f}"],
+            ['Saldo Neto', f"Bs {kpis['saldo_neto']:.2f}", 'Operaciones', f"{kpis['cantidad_cobranzas']} cobros / {kpis['cantidad_egresos']} egresos"],
+        ]
+        resumen_table = Table(resumen_data, colWidths=[110, 130, 110, 170])
+        resumen_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#eef2ff')),
+            ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#eef2ff')),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ]))
+        elements.append(resumen_table)
+        elements.append(Spacer(1, 14))
+
+        elements.append(Paragraph("Detalle de Cobranzas", styles['Heading2']))
+        cob_rows = [['Tipo', 'Documento', 'Cliente', 'Método', 'Efectivo', 'QR', 'Total']]
+        for c in payload['movimientos_cobranzas'][:100]:
+            cob_rows.append([
+                c['tipo'],
+                c['documento'],
+                c['cliente'][:22],
+                c['tipo_pago'],
+                f"Bs {c['monto_efectivo']:.2f}",
+                f"Bs {c['monto_qr']:.2f}",
+                f"Bs {c['total']:.2f}",
+            ])
+        cob_table = Table(cob_rows, colWidths=[75, 80, 115, 55, 65, 65, 65])
+        cob_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ]))
+        elements.append(cob_table)
+        elements.append(Spacer(1, 14))
+
+        elements.append(Paragraph("Detalle de Egresos de Caja", styles['Heading2']))
+        egr_rows = [['Concepto', 'Categoría', 'Método', 'Nota', 'Responsable', 'Estado', 'Monto']]
+        for e in payload['movimientos_egresos'][:100]:
+            egr_rows.append([
+                e['concepto'][:22],
+                e['categoria'][:18],
+                e['metodo_pago'],
+                e['nota'][:28],
+                e['usuario'][:18],
+                e['estado'],
+                f"Bs {e['monto']:.2f}",
+            ])
+        egr_table = Table(egr_rows, colWidths=[85, 75, 50, 115, 75, 55, 65])
+        egr_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#991b1b')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+        ]))
+        elements.append(egr_table)
+
+        doc.build(elements)
+        buffer.seek(0)
+        response = HttpResponse(buffer, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename=cobranzas_{payload["periodo"]}_{timezone.localdate().strftime("%Y%m%d")}.pdf'
+        return response
+
+
+class ReporteCobranzasExcelView(CobranzasBaseView):
+    def get(self, request):
+        payload = self.build_cobranzas_payload(request)
+        kpis = payload['kpis']
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Cobranzas"
+
+        # Estilos corporativos
+        thin_side = Side(style='thin', color='CBD5E1')
+        border_all = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+        fill_title = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
+        fill_meta_label = PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid')
+        fill_summary_hdr = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
+        fill_cob_hdr = PatternFill(start_color='047857', end_color='047857', fill_type='solid')
+        fill_egr_hdr = PatternFill(start_color='B91C1C', end_color='B91C1C', fill_type='solid')
+        fill_zebra = PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid')
+        fill_total = PatternFill(start_color='E2E8F0', end_color='E2E8F0', fill_type='solid')
+
+        font_title = Font(name='Calibri', size=14, bold=True, color='FFFFFF')
+        font_header = Font(name='Calibri', size=10, bold=True, color='FFFFFF')
+        font_bold = Font(name='Calibri', size=10, bold=True, color='0F172A')
+        font_regular = Font(name='Calibri', size=10, color='1E293B')
+
+        currency_fmt = '"Bs "#,##0.00'
+        generado_str = timezone.localtime(timezone.now()).strftime('%d/%m/%Y %H:%M')
+
+        # Título principal
+        ws.merge_cells('A1:J1')
+        ws['A1'] = 'MULTICENTRO MATIAS — REPORTE DE COBRANZAS Y EGRESOS'
+        ws['A1'].font = font_title
+        ws['A1'].fill = fill_title
+        ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[1].height = 28
+
+        # Metadatos (Sucursal, Período, Generado)
+        ws['A2'] = 'Sucursal:'
+        ws['B2'] = payload['nombre_sucursal']
+        ws['D2'] = 'Período:'
+        ws['E2'] = payload['etiqueta_periodo']
+        ws['G2'] = 'Generado:'
+        ws['H2'] = generado_str
+        for cell_ref in ('A2', 'D2', 'G2'):
+            ws[cell_ref].font = font_bold
+            ws[cell_ref].fill = fill_meta_label
+        for cell_ref in ('B2', 'E2', 'H2'):
+            ws[cell_ref].font = font_regular
+
+        # Cuadro de Resumen Financiero
+        ws.merge_cells('A4:F4')
+        ws['A4'] = 'RESUMEN FINANCIERO DEL PERÍODO'
+        ws['A4'].font = font_header
+        ws['A4'].fill = fill_summary_hdr
+        ws['A4'].alignment = Alignment(horizontal='left', vertical='center')
+        ws.row_dimensions[4].height = 22
+
+        summary_rows = [
+            ('Total Cobrado', kpis['total_cobrado'], 'Cobrado en Efectivo', kpis['cobrado_efectivo'], 'Cobrado por QR', kpis['cobrado_qr']),
+            ('Total Egresos', kpis['total_egresos'], 'Egresos en Efectivo', kpis['egresos_efectivo'], 'Egresos por QR', kpis['egresos_qr']),
+            ('Saldo Neto', kpis['saldo_neto'], 'Cant. Cobros', kpis['cantidad_cobranzas'], 'Cant. Egresos', kpis['cantidad_egresos']),
+        ]
+        for r_idx, row_vals in enumerate(summary_rows, start=5):
+            for c_idx, val in enumerate(row_vals, start=1):
+                cell = ws.cell(row=r_idx, column=c_idx, value=val)
+                cell.border = border_all
+                if c_idx in (1, 3, 5):
+                    cell.font = font_bold
+                    cell.fill = fill_meta_label
+                else:
+                    cell.font = font_bold if r_idx == 7 and c_idx == 2 else font_regular
+                    if isinstance(val, (int, float)) and not (r_idx == 7 and c_idx in (4, 6)):
+                        cell.number_format = currency_fmt
+
+        # Tabla de Cobranzas
+        start_row = 9
+        cob_headers = ['Tipo', 'Documento', 'Fecha', 'Cliente', 'Responsable', 'Sucursal', 'Método', 'Efectivo', 'QR', 'Total']
+        ws.row_dimensions[start_row].height = 22
+        for c_idx, h in enumerate(cob_headers, start=1):
+            cell = ws.cell(row=start_row, column=c_idx, value=h)
+            cell.font = font_header
+            cell.fill = fill_cob_hdr
+            cell.alignment = Alignment(horizontal='center', vertical='center')
+            cell.border = border_all
+
+        curr_row = start_row + 1
+        for idx, c in enumerate(payload['movimientos_cobranzas']):
+            row_data = [
+                c['tipo'],
+                c['documento'],
+                c['fecha'][:16].replace('T', ' '),
+                c['cliente'],
+                c['usuario'],
+                c['sucursal'],
+                c['tipo_pago'],
+                c['monto_efectivo'],
+                c['monto_qr'],
+                c['total'],
+            ]
+            for c_idx, val in enumerate(row_data, start=1):
+                cell = ws.cell(row=curr_row, column=c_idx, value=val)
+                cell.font = font_regular
+                cell.border = border_all
+                if idx % 2 == 1:
+                    cell.fill = fill_zebra
+                if c_idx in (8, 9, 10):
+                    cell.number_format = currency_fmt
+                    cell.alignment = Alignment(horizontal='right', vertical='center')
+            curr_row += 1
+
+        # Fila Total Cobranzas
+        ws.cell(row=curr_row, column=1, value='TOTAL COBRANZAS').font = font_bold
+        for c_idx in range(1, 11):
+            ws.cell(row=curr_row, column=c_idx).fill = fill_total
+            ws.cell(row=curr_row, column=c_idx).border = border_all
+        for col_i, val in ((8, kpis['cobrado_efectivo']), (9, kpis['cobrado_qr']), (10, kpis['total_cobrado'])):
+            t_cell = ws.cell(row=curr_row, column=col_i, value=val)
+            t_cell.font = font_bold
+            t_cell.number_format = currency_fmt
+
+        # Autoajuste de columnas hoja Cobranzas
+        for col_idx in range(1, 11):
+            col_letter = get_column_letter(col_idx)
+            max_len = 12
+            for row_i in range(2, curr_row + 1):
+                v = ws.cell(row=row_i, column=col_idx).value
+                if v is not None:
+                    max_len = max(max_len, len(str(v)))
+            ws.column_dimensions[col_letter].width = min(max_len + 4, 34)
+
+        # Hoja 2: Egresos de Caja
+        ws_egr = wb.create_sheet(title="Egresos de Caja")
+        ws_egr.merge_cells('A1:K1')
+        ws_egr['A1'] = f"MULTICENTRO MATIAS — EGRESOS DE CAJA ({payload['nombre_sucursal']} | {payload['etiqueta_periodo']})"
+        ws_egr['A1'].font = font_title
+        ws_egr['A1'].fill = fill_egr_hdr
+        ws_egr['A1'].alignment = Alignment(horizontal='center', vertical='center')
+        ws_egr.row_dimensions[1].height = 28
+
+        egr_headers = ['ID', 'Fecha', 'Concepto', 'Categoría', 'Método', 'Comprobante', 'Nota', 'Responsable', 'Sucursal', 'Estado', 'Monto']
+        ws_egr.row_dimensions[3].height = 22
+        for c_idx, h in enumerate(egr_headers, start=1):
+            cell = ws_egr.cell(row=3, column=c_idx, value=h)
+            cell.font = font_header
+            cell.fill = fill_egr_hdr
+            cell.alignment = Alignment(horizontal='center', vertical='center')
+            cell.border = border_all
+
+        egr_row = 4
+        for idx, e in enumerate(payload['movimientos_egresos']):
+            row_data = [
+                e['id_egreso'],
+                e['fecha'][:16].replace('T', ' '),
+                e['concepto'],
+                e['categoria'],
+                e['metodo_pago'],
+                e['numero_comprobante'] or '-',
+                e['nota'],
+                e['usuario'],
+                e['sucursal'],
+                e['estado'],
+                e['monto'],
+            ]
+            for c_idx, val in enumerate(row_data, start=1):
+                cell = ws_egr.cell(row=egr_row, column=c_idx, value=val)
+                cell.font = font_regular
+                cell.border = border_all
+                if idx % 2 == 1:
+                    cell.fill = fill_zebra
+                if c_idx == 11:
+                    cell.number_format = currency_fmt
+                    cell.alignment = Alignment(horizontal='right', vertical='center')
+            egr_row += 1
+
+        ws_egr.cell(row=egr_row, column=1, value='TOTAL EGRESOS ACTIVOS').font = font_bold
+        for c_idx in range(1, 12):
+            ws_egr.cell(row=egr_row, column=c_idx).fill = fill_total
+            ws_egr.cell(row=egr_row, column=c_idx).border = border_all
+        t_egr = ws_egr.cell(row=egr_row, column=11, value=kpis['total_egresos'])
+        t_egr.font = font_bold
+        t_egr.number_format = currency_fmt
+
+        for col_idx in range(1, 12):
+            col_letter = get_column_letter(col_idx)
+            max_len = 12
+            for row_i in range(3, egr_row + 1):
+                v = ws_egr.cell(row=row_i, column=col_idx).value
+                if v is not None:
+                    max_len = max(max_len, len(str(v)))
+            ws_egr.column_dimensions[col_letter].width = min(max_len + 4, 38)
+
+        response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = f'attachment; filename=cobranzas_{payload["periodo"]}_{timezone.localdate().strftime("%Y%m%d")}.xlsx'
+        wb.save(response)
+        return response
+
+
+# --- KARDEX / MOVIMIENTOS DE INVENTARIO ---
+
+class InventarioMovimientosBaseView(ReporteBaseView):
+    def get_movimientos_queryset(self, request):
+        fecha_desde, fecha_hasta = self.get_fechas_filtro(request)
+        sucursal_id = self.get_sucursal_filtro(request)
+        nombre_sucursal = self.get_nombre_sucursal(sucursal_id)
+
+        qs = MovimientoInventario.objects.select_related(
+            'id_producto', 'id_sucursal', 'id_sucursal_destino', 'id_almacen', 'id_almacen_destino', 'id_usuario'
+        ).filter(fecha_movimiento__range=(fecha_desde, fecha_hasta)).order_by('-fecha_movimiento')
+
+        if sucursal_id:
+            qs = qs.filter(id_sucursal_id=sucursal_id)
+
+        almacen_id = request.query_params.get('id_almacen')
+        if almacen_id:
+            qs = qs.filter(id_almacen_id=almacen_id)
+
+        tipo = request.query_params.get('tipo_movimiento')
+        if tipo:
+            if tipo == 'Cambio de Almacén':
+                qs = qs.filter(tipo_movimiento__startswith='Cambio de Almacén')
+            else:
+                qs = qs.filter(tipo_movimiento=tipo)
+
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(id_producto__nombre_producto__icontains=search)
+                | Q(id_producto__codigo_barras__icontains=search)
+                | Q(motivo__icontains=search)
+                | Q(referencia__icontains=search)
+                | Q(id_usuario__nombre_apellido__icontains=search)
+            )
+
+        periodo_str = f"{timezone.localtime(fecha_desde).strftime('%d/%m/%Y')} - {timezone.localtime(fecha_hasta).strftime('%d/%m/%Y')}"
+        return qs, nombre_sucursal, periodo_str
+
+
+class ReporteInventarioExcelView(InventarioMovimientosBaseView):
+    def get(self, request):
+        qs, nombre_sucursal, periodo_str = self.get_movimientos_queryset(request)
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Kardex Inventario"
+
+        styles = get_excel_styles()
+        fill_hdr = PatternFill(start_color='0F766E', end_color='0F766E', fill_type='solid')
+        apply_excel_banner(ws, 11, 'MULTICENTRO MATIAS — REPORTE DE MOVIMIENTOS DE INVENTARIO', nombre_sucursal, periodo_str, styles)
+
+        headers = ['Fecha', 'Producto', 'Tipo Movimiento', 'Sucursal', 'Almacén', 'Almacén Destino/Origen', 'Cantidad', 'Stock Ant.', 'Stock Nuevo', 'Motivo / Referencia', 'Responsable']
+        start_row = 4
+        ws.row_dimensions[start_row].height = 22
+        for c_idx, h in enumerate(headers, start=1):
+            cell = ws.cell(row=start_row, column=c_idx, value=h)
+            cell.font = styles['font_header']
+            cell.fill = fill_hdr
+            cell.alignment = Alignment(horizontal='center', vertical='center')
+            cell.border = styles['border']
+
+        curr_row = start_row + 1
+        for idx, m in enumerate(qs):
+            motivo_txt = m.motivo if not m.referencia else f"{m.motivo} ({m.referencia})"
+            row_data = [
+                timezone.localtime(m.fecha_movimiento).strftime('%d/%m/%Y %H:%M'),
+                m.id_producto.nombre_producto,
+                m.tipo_movimiento,
+                m.id_sucursal.nombre if m.id_sucursal else '-',
+                m.id_almacen.nombre if m.id_almacen else '-',
+                m.id_almacen_destino.nombre if m.id_almacen_destino else '-',
+                m.cantidad,
+                m.stock_anterior,
+                m.stock_nuevo,
+                motivo_txt,
+                m.id_usuario.nombre_apellido if m.id_usuario else '-',
+            ]
+            for c_idx, val in enumerate(row_data, start=1):
+                cell = ws.cell(row=curr_row, column=c_idx, value=val)
+                cell.font = styles['font_regular']
+                cell.border = styles['border']
+                if idx % 2 == 1:
+                    cell.fill = styles['fill_zebra']
+                if c_idx in (7, 8, 9):
+                    cell.alignment = Alignment(horizontal='center', vertical='center')
+            curr_row += 1
+
+        auto_fit_excel_columns(ws, 2, max(curr_row - 1, start_row), 11)
+
+        response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = f'attachment; filename=kardex_inventario_{timezone.localdate().strftime("%Y%m%d")}.xlsx'
+        wb.save(response)
+        return response
+
+
+class ReporteInventarioPDFView(InventarioMovimientosBaseView):
+    def get(self, request):
+        qs, nombre_sucursal, periodo_str = self.get_movimientos_queryset(request)
+
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=letter)
+        styles = getSampleStyleSheet()
+        elements = []
+
+        elements.append(Paragraph(f"Reporte de Movimientos de Inventario ({periodo_str})", styles['Title']))
+        elements.append(Paragraph(f"<b>Sucursal:</b> {nombre_sucursal}", styles['Normal']))
+        elements.append(Spacer(1, 10))
+
+        rows = [['Fecha', 'Producto', 'Tipo', 'Almacén', 'Cant.', 'Ant→Nvo', 'Motivo']]
+        for m in qs[:120]:
+            rows.append([
+                timezone.localtime(m.fecha_movimiento).strftime('%d/%m %H:%M'),
+                m.id_producto.nombre_producto[:22],
+                m.tipo_movimiento[:18],
+                m.id_almacen.nombre[:16] if m.id_almacen else (m.id_sucursal.nombre[:14] if m.id_sucursal else '-'),
+                str(m.cantidad),
+                f"{m.stock_anterior}->{m.stock_nuevo}",
+                m.motivo[:26],
+            ])
+
+        table = Table(rows, colWidths=[65, 110, 85, 70, 35, 50, 115])
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f766e')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
+            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+        ]))
+        elements.append(table)
+
+        doc.build(elements)
+        buffer.seek(0)
+        response = HttpResponse(buffer, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename=kardex_inventario_{timezone.localdate().strftime("%Y%m%d")}.pdf'
         return response

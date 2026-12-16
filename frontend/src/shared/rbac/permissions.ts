@@ -21,9 +21,11 @@ export const PERMISOS_ROL: Record<number, RolePermissions> = {
   [ROLES.ADMIN]: {
     routes: [
       '/dashboard',
+      '/caja-inicio',
       '/ventas',
       '/servicios-tecnicos',
       '/productos',
+      '/almacenes',
       '/inventario',
       '/categorias-productos',
       '/categorias-servicios',
@@ -31,6 +33,8 @@ export const PERMISOS_ROL: Record<number, RolePermissions> = {
       '/usuarios',
       '/reportes-ventas',
       '/reportes-servicios',
+      '/reportes-cobranzas',
+      '/reportes-inventario',
     ],
     actions: [
       'editar_mi_sucursal',
@@ -40,6 +44,7 @@ export const PERMISOS_ROL: Record<number, RolePermissions> = {
       'anular_servicios',
       'editar_clientes',
       'ver_reportes',
+      'registrar_egresos',
     ],
   },
   [ROLES.TECNICO]: {
@@ -54,17 +59,19 @@ export const PERMISOS_ROL: Record<number, RolePermissions> = {
   [ROLES.CAJERO]: {
     routes: [
       '/dashboard',
+      '/caja-inicio',
       '/ventas',
       '/productos',
       '/inventario',
       '/categorias-productos',
       '/clientes',
     ],
-    actions: ['crear_ventas', 'anular_ventas', 'editar_clientes'],
+    actions: ['crear_ventas', 'anular_ventas', 'editar_clientes', 'registrar_egresos'],
   },
   [ROLES.TECNICO_CAJERO]: {
     routes: [
       '/dashboard',
+      '/caja-inicio',
       '/ventas',
       '/servicios-tecnicos',
       '/productos',
@@ -81,6 +88,7 @@ export const PERMISOS_ROL: Record<number, RolePermissions> = {
       'crear_servicios',
       'asignar_tecnico',
       'ver_mis_servicios',
+      'registrar_egresos',
     ],
   },
 };

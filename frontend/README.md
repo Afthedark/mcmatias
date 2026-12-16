@@ -37,16 +37,22 @@ frontend/src/
 │   ├── rbac/permissions.ts         # Matriz de permisos por numero_rol (1..5)
 │   └── utils/                      # alerts.ts (SweetAlert2), formatters.ts (Bs, America/La_Paz)
 └── features/
-    ├── auth/                       # Login, AuthContext, ProtectedRoute, UnauthorizedPage
+    ├── auth/                       # Login v2.0 (partículas tecnológicas), AuthContext, ProtectedRoute
     ├── dashboard/                  # 4 KPIs, 4 gráficos Chart.js (Día/Mes), últimas operaciones
     ├── profile/                    # Modal de Perfil y Ajustes (usuario, contraseña, sucursal)
     ├── productos/                  # Productos e Inventario unificado (stock ilimitado, fotos/cámara)
+    ├── almacenes/                  # CRUD de Almacenes por sucursal
     ├── categorias/                 # Categorías de Productos y Categorías de Servicios
-    ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas imprimibles
+    ├── caja/                       # Caja Inicio, Arqueo físico en tiempo real y Egresos
+    ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas panorámicas
     ├── servicios_tecnicos/         # Formulario 4 pasos, 3 fotos/cámara, pagos Mixtos, boletas
     ├── clientes/                   # CRUD con búsqueda server-side y soft delete
+    ├── reportes_servicios/         # KPIs, 5 gráficos Chart.js y exportación PDF/Excel
+    ├── reportes_ventas/            # KPIs, 6 gráficos Chart.js y exportación PDF/Excel
+    ├── reportes_cobranzas/         # Cobranzas y Egresos (Desde/Hasta, sucursal, PDF/Excel)
+    ├── reportes_inventario/        # Kardex: Ingresos, Cambios de Almacén, Ajustes y PDF/Excel
     ├── sucursales/                 # CRUD con búsqueda server-side y soft delete
-    └── usuarios/                   # Usuarios y Roles unificado (roles en solo lectura)
+    └── usuarios/                   # Usuarios y Roles unificado (roles de solo lectura)
 ```
 
 ---
@@ -55,20 +61,24 @@ frontend/src/
 
 | Ruta | Módulo | Estado |
 |---|---|---|
-| `/login` | Inicio de Sesión | ✅ Implementado |
+| `/login` | Inicio de Sesión (`v2.0` con partículas tecnológicas) | ✅ Implementado |
 | `/dashboard` | Dashboard (KPIs + Gráficos) | ✅ Implementado |
 | `/productos` | Productos e Inventario (unificado; `/inventario` redirige aquí) | ✅ Implementado |
+| `/almacenes` | Almacenes por Sucursal | ✅ Implementado |
 | `/categorias-productos` | Categorías de Productos | ✅ Implementado |
+| `/caja-inicio` | Caja Inicio, Arqueo Físico y Egresos de Caja | ✅ Implementado |
 | `/ventas` | Ventas / Punto de Venta (POS) | ✅ Implementado |
-| `/boleta-ventas/:id` | Impresión de Boleta de Venta (80mm / A4 / 21×9 cm) | ✅ Implementado |
+| `/boleta-ventas/:id` | Impresión de Boleta de Venta (Panorámica 21×9 cm por defecto) | ✅ Implementado |
 | `/servicios-tecnicos` | Servicios Técnicos | ✅ Implementado |
-| `/boleta-servicio/:id` | Impresión de Boleta de Servicio (80mm / A4 / 21.5×9 cm) | ✅ Implementado |
+| `/boleta-servicio/:id` | Impresión de Boleta de Servicio (Panorámica 21.5×9 cm por defecto) | ✅ Implementado |
 | `/categorias-servicios` | Categorías de Servicios Técnicos | ✅ Implementado |
 | `/clientes` | Clientes | ✅ Implementado |
 | `/sucursales` | Sucursales | ✅ Implementado |
 | `/usuarios` | Usuarios y Roles (unificado; `/roles` redirige aquí) | ✅ Implementado |
-| `/reportes-servicios` | Reportes de Servicios Técnicos | 🚧 Pendiente |
-| `/reportes-ventas` | Reportes de Ventas | 🚧 Pendiente |
+| `/reportes-servicios` | Reportes de Servicios Técnicos | ✅ Implementado |
+| `/reportes-ventas` | Reportes de Ventas | ✅ Implementado |
+| `/reportes-cobranzas` | Cobranzas y Egresos de Caja | ✅ Implementado |
+| `/reportes-inventario` | Reportes e Historial de Inventario (Kardex) | ✅ Implementado |
 
 ---
 

@@ -18,7 +18,7 @@ export function AdminLayout() {
 
       <div
         className={[
-          'flex min-h-screen flex-col transition-all duration-200',
+          'flex min-h-screen flex-col transition-all duration-300 ease-in-out',
           sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64',
         ].join(' ')}
       >

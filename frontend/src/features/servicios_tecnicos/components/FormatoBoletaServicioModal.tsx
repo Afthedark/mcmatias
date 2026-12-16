@@ -1,4 +1,4 @@
-import { FileText, Printer, Receipt, ScrollText, X } from 'lucide-react';
+import { Printer, ScrollText, X } from 'lucide-react';
 import type {
   FormatoBoletaServicio,
   ServicioTecnico,
@@ -17,28 +17,29 @@ export function FormatoBoletaServicioModal({
 }: FormatoBoletaServicioModalProps) {
   if (!servicio) return null;
 
+  // Temporal hasta nuevo aviso: solo se habilita el formato Panorámica 21.5 × 9 cm (talonario horizontal)
   const formatos: Array<{
     id: FormatoBoletaServicio;
     title: string;
     subtitle: string;
-    icon: typeof Receipt;
+    icon: typeof ScrollText;
   }> = [
-    {
-      id: 'ticket',
-      title: 'Ticket 80mm',
-      subtitle: 'Impresora térmica de recibos',
-      icon: Receipt,
-    },
-    {
-      id: 'a4',
-      title: 'Boleta A4',
-      subtitle: 'Hoja carta / A4 completa',
-      icon: FileText,
-    },
+    // {
+    //   id: 'ticket',
+    //   title: 'Ticket 80mm',
+    //   subtitle: 'Impresora térmica de recibos',
+    //   icon: Receipt,
+    // },
+    // {
+    //   id: 'a4',
+    //   title: 'Boleta A4',
+    //   subtitle: 'Hoja carta / A4 completa',
+    //   icon: FileText,
+    // },
     {
       id: 'panoramica',
       title: 'Panorámica 21.5 × 9 cm',
-      subtitle: 'Talón técnico + Orden cliente',
+      subtitle: 'Formato talonario horizontal',
       icon: ScrollText,
     },
   ];

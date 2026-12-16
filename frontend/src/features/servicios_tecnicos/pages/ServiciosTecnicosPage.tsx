@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   LayoutGrid,
   Plus,
   Search,
@@ -7,9 +9,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { cajaApi } from '@/features/caja/api/cajaApi';
 import { AnularServicioModal } from '@/features/servicios_tecnicos/components/AnularServicioModal';
 import { DetalleServicioModal } from '@/features/servicios_tecnicos/components/DetalleServicioModal';
-import { FormatoBoletaServicioModal } from '@/features/servicios_tecnicos/components/FormatoBoletaServicioModal';
+// Temporal hasta nuevo aviso: impresión directa en Panorámica 21 × 9 cm sin modal selector
+// import { FormatoBoletaServicioModal } from '@/features/servicios_tecnicos/components/FormatoBoletaServicioModal';
 import { ServicioFormView } from '@/features/servicios_tecnicos/components/ServicioFormView';
 import { ServiciosTable } from '@/features/servicios_tecnicos/components/ServiciosTable';
 import { useServiciosTecnicos } from '@/features/servicios_tecnicos/hooks/useServiciosTecnicos';
@@ -46,8 +50,21 @@ export function ServiciosTecnicosPage() {
   const [servicioAnular, setServicioAnular] = useState<ServicioTecnico | null>(
     null,
   );
-  const [servicioImprimir, setServicioImprimir] =
-    useState<ServicioTecnico | null>(null);
+  // Temporal hasta nuevo aviso: impresión directa en Panorámica 21 × 9 cm
+  // const [servicioImprimir, setServicioImprimir] =
+  //   useState<ServicioTecnico | null>(null);
+  const [cajaAbierta, setCajaAbierta] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    cajaApi
+      .getEstadoActual(undefined, controller.signal)
+      .then((res) => setCajaAbierta(res.abierta))
+      .catch(() => {
+        // Silencioso
+      });
+    return () => controller.abort();
+  }, []);
 
   const handleSelectFormato = (
     idServicio: number,
@@ -73,7 +90,8 @@ export function ServiciosTecnicosPage() {
           setEditingServicio(null);
           reload();
           if (openPrint) {
-            setServicioImprimir(saved);
+            // Temporal hasta nuevo aviso: formato Panorámica 21 × 9 cm por defecto
+            handleSelectFormato(saved.id_servicio, 'panoramica');
           }
         }}
       />
@@ -97,17 +115,42 @@ export function ServiciosTecnicosPage() {
         {canCreateServicios && (
           <button
             type="button"
+            disabled={cajaAbierta === false}
+            title={
+              cajaAbierta === false
+                ? 'Debes abrir caja en Caja Inicio para registrar servicios'
+                : undefined
+            }
             onClick={() => {
               setEditingServicio(null);
               setFormOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             Nuevo Servicio
           </button>
         )}
       </div>
+
+      {canCreateServicios && cajaAbierta === false && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              <strong>Caja cerrada:</strong> es obligatorio registrar la{' '}
+              <strong>Caja Inicio</strong> de la jornada para poder crear
+              órdenes de servicio.
+            </span>
+          </div>
+          <Link
+            to="/caja-inicio"
+            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700"
+          >
+            Ir a Caja Inicio
+          </Link>
+        </div>
+      )}
 
       {/* Main Card */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -192,7 +235,7 @@ export function ServiciosTecnicosPage() {
             currentPage={currentPage}
             hasSearch={Boolean(searchInput.trim() || estadoFiltro)}
             onViewDetail={(s) => setDetalleId(s.id_servicio)}
-            onPrint={(s) => setServicioImprimir(s)}
+            onPrint={(s) => handleSelectFormato(s.id_servicio, 'panoramica')}
             onEdit={(s) => {
               setEditingServicio(s);
               setFormOpen(true);
@@ -223,11 +266,12 @@ export function ServiciosTecnicosPage() {
         onAnulado={reload}
       />
 
-      <FormatoBoletaServicioModal
+      {/* Temporal hasta nuevo aviso: se imprime directo en Panorámica 21.5 × 9 cm */}
+      {/* <FormatoBoletaServicioModal
         servicio={servicioImprimir}
         onClose={() => setServicioImprimir(null)}
         onSelectFormato={handleSelectFormato}
-      />
+      /> */}
     </div>
   );
 }

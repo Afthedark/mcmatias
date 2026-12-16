@@ -67,6 +67,10 @@
   letter-spacing: 0.1em;
 }
 
+@page {
+  margin: 0;
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -83,5 +87,10 @@
   .servicio-panoramica-sheet {
     box-shadow: none !important;
     margin: 0 !important;
+  }
+
+  .servicio-panoramica-sheet {
+    width: 100% !important;
+    max-width: none !important;
   }
 }

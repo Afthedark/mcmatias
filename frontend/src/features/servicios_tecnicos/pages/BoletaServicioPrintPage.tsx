@@ -18,10 +18,11 @@ export function BoletaServicioPrintPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const formatoParam = searchParams.get('formato');
+  // Temporal hasta nuevo aviso: formato por defecto Panorámica 21 × 9 cm
   const formato: FormatoBoletaServicio =
-    formatoParam === 'a4' || formatoParam === 'panoramica'
+    formatoParam === 'ticket' || formatoParam === 'a4'
       ? formatoParam
-      : 'ticket';
+      : 'panoramica';
 
   const [servicio, setServicio] = useState<ServicioTecnico | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,10 +89,11 @@ export function BoletaServicioPrintPage() {
       <div className="no-print mx-auto mb-5 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
           {(
+            // Temporal hasta nuevo aviso: ocultamos Ticket 80mm y Boleta A4
             [
-              { id: 'ticket', label: 'Ticket 80mm' },
-              { id: 'a4', label: 'Boleta A4' },
-              { id: 'panoramica', label: 'Panorámica 21.5×9cm' },
+              // { id: 'ticket', label: 'Ticket 80mm' },
+              // { id: 'a4', label: 'Boleta A4' },
+              { id: 'panoramica', label: 'Panorámica 21.5×9cm (Talonario)' },
             ] as const
           ).map((f) => (
             <button

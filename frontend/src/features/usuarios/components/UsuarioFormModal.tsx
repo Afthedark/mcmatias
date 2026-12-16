@@ -47,9 +47,12 @@ export function UsuarioFormModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const availableRoles = isSuperAdmin
-    ? roles
-    : roles.filter((r) => r.numero_rol !== ROLES.SUPER_ADMIN);
+  // Temporalmente oculto desde frontend: evitar asignar el rol Técnico al crear/editar usuarios
+  const availableRoles = roles.filter((r) => {
+    if (r.numero_rol === ROLES.TECNICO) return false;
+    if (!isSuperAdmin && r.numero_rol === ROLES.SUPER_ADMIN) return false;
+    return true;
+  });
 
   useEffect(() => {
     if (!isOpen) return;

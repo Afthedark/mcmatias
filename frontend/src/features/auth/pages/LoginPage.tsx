@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { Cpu, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-react';
+import { TechParticlesBackground } from '@/features/auth/components/TechParticlesBackground';
 import { useAuth } from '@/features/auth/context/AuthContext';
 import type { ApiErrorPayload } from '@/shared/types/api.types';
 import { showErrorAlert, showToast } from '@/shared/utils/alerts';
@@ -52,16 +53,21 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-700/60 bg-white shadow-2xl dark:bg-slate-900">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4">
+      <TechParticlesBackground />
+
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-slate-700/60 bg-white/95 shadow-2xl backdrop-blur-sm dark:bg-slate-900/95">
         {/* Brand Header */}
-        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 px-8 py-7 text-center text-white">
+        <div className="relative bg-gradient-to-r from-blue-600 to-indigo-700 px-8 py-7 text-center text-white">
+          <span className="absolute top-3 right-3 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-blue-50 backdrop-blur-xs">
+            v2.0
+          </span>
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-xs">
             <Cpu className="h-8 w-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Multicentro Matias</h1>
           <p className="mt-1 text-sm text-blue-100">
-            Sistema de Gestión Integral
+            Bienvenido al sistema versión 2.0
           </p>
         </div>
 

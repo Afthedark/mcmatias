@@ -191,18 +191,52 @@ class Producto(models.Model):
     def __str__(self):
         return self.nombre_producto
 
+# 6.5 Tabla de Almacenes (por Sucursal)
+class Almacen(models.Model):
+    id_almacen = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=100)
+    ubicacion = models.CharField(max_length=255, blank=True, null=True)
+    id_sucursal = models.ForeignKey(
+        Sucursal,
+        on_delete=models.RESTRICT,
+        db_column='id_sucursal',
+        related_name='almacenes',
+    )
+    es_principal = models.BooleanField(default=False)
+    activo = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'almacenes'
+        unique_together = (('nombre', 'id_sucursal'),)
+        managed = True
+        ordering = ['-es_principal', 'nombre']
+
+    def __str__(self):
+        return f"{self.nombre} ({self.id_sucursal})"
+
+
 # 7. Tabla de Inventario
 class Inventario(models.Model):
     id_inventario = models.AutoField(primary_key=True)
     id_producto = models.ForeignKey(Producto, on_delete=models.CASCADE, db_column='id_producto')
     id_sucursal = models.ForeignKey(Sucursal, on_delete=models.CASCADE, db_column='id_sucursal')
+    id_almacen = models.ForeignKey(
+        Almacen,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_almacen',
+        related_name='inventarios',
+    )
     cantidad = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'inventario'
-        unique_together = (('id_producto', 'id_sucursal'),)
+        unique_together = (('id_producto', 'id_almacen'),)
         managed = True
 
 # 8. Tabla de Ventas
@@ -221,6 +255,14 @@ class Venta(models.Model):
     id_cliente = models.ForeignKey(Cliente, on_delete=models.SET_NULL, null=True, db_column='id_cliente')
     id_usuario = models.ForeignKey(Usuario, on_delete=models.RESTRICT, db_column='id_usuario')
     id_sucursal = models.ForeignKey(Sucursal, on_delete=models.RESTRICT, db_column='id_sucursal')
+    id_caja = models.ForeignKey(
+        'CajaInicio',
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_caja',
+        related_name='ventas',
+    )
     fecha_venta = models.DateTimeField(auto_now_add=True)
     total_venta = models.DecimalField(max_digits=10, decimal_places=2)
     tipo_pago = models.CharField(max_length=20, choices=METODO_PAGO_CHOICES, default='Efectivo')
@@ -310,6 +352,14 @@ class ServicioTecnico(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='En Reparación')
     # Relaciones
     id_sucursal = models.ForeignKey(Sucursal, on_delete=models.RESTRICT, db_column='id_sucursal')
+    id_caja = models.ForeignKey(
+        'CajaInicio',
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_caja',
+        related_name='servicios_tecnicos',
+    )
     # Fotos del problema
     foto_1 = models.ImageField(upload_to='uploads/images/', blank=True, null=True)
     foto_2 = models.ImageField(upload_to='uploads/images/', blank=True, null=True)
@@ -356,3 +406,156 @@ class ServicioTecnico(models.Model):
                 self.numero_servicio = f"ST-{año_actual}-00001"
         
         super().save(*args, **kwargs)
+
+
+class CajaInicio(models.Model):
+    ESTADO_CHOICES = [
+        ('Abierta', 'Abierta'),
+        ('Cerrada', 'Cerrada'),
+    ]
+
+    id_caja = models.AutoField(primary_key=True)
+    id_sucursal = models.ForeignKey(Sucursal, on_delete=models.RESTRICT, db_column='id_sucursal')
+    id_usuario = models.ForeignKey(Usuario, on_delete=models.RESTRICT, db_column='id_usuario')
+    fecha_jornada = models.DateField(default=timezone.localdate)
+    hora_apertura = models.DateTimeField(auto_now_add=True)
+    monto_inicial = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    observaciones = models.TextField(blank=True, null=True)
+    estado = models.CharField(max_length=15, choices=ESTADO_CHOICES, default='Abierta')
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
+    monto_cierre = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Snapshot de Arqueo al cerrar jornada
+    ventas_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    ventas_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    servicios_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    servicios_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    egresos_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    egresos_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    monto_esperado = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    diferencia = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        db_table = 'caja_inicio'
+        managed = True
+        ordering = ['-hora_apertura']
+
+    def __str__(self):
+        return f"Caja #{self.id_caja} - {self.id_sucursal} ({self.fecha_jornada}) [{self.estado}]"
+
+
+class EgresoCaja(models.Model):
+    CATEGORIA_CHOICES = [
+        ('Insumos/Repuestos', 'Insumos/Repuestos'),
+        ('Gastos Operativos', 'Gastos Operativos'),
+        ('Proveedores', 'Proveedores'),
+        ('Servicios Básicos', 'Servicios Básicos'),
+        ('Transporte', 'Transporte'),
+        ('Retiro de Caja', 'Retiro de Caja'),
+        ('Otros', 'Otros'),
+    ]
+    METODO_CHOICES = [
+        ('Efectivo', 'Efectivo'),
+        ('QR', 'QR'),
+    ]
+    ESTADO_CHOICES = [
+        ('Activo', 'Activo'),
+        ('Anulado', 'Anulado'),
+    ]
+
+    id_egreso = models.AutoField(primary_key=True)
+    id_caja = models.ForeignKey(
+        CajaInicio,
+        on_delete=models.RESTRICT,
+        db_column='id_caja',
+        related_name='egresos',
+    )
+    id_sucursal = models.ForeignKey(Sucursal, on_delete=models.RESTRICT, db_column='id_sucursal')
+    id_usuario = models.ForeignKey(Usuario, on_delete=models.RESTRICT, db_column='id_usuario')
+    fecha_egreso = models.DateTimeField(auto_now_add=True)
+    concepto = models.CharField(max_length=150)
+    categoria = models.CharField(max_length=40, choices=CATEGORIA_CHOICES, default='Gastos Operativos')
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    metodo_pago = models.CharField(max_length=20, choices=METODO_CHOICES, default='Efectivo')
+    numero_comprobante = models.CharField(max_length=50, blank=True, null=True)
+    nota = models.TextField()
+    estado = models.CharField(max_length=15, choices=ESTADO_CHOICES, default='Activo')
+    motivo_anulacion = models.TextField(blank=True, null=True)
+    fecha_anulacion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'egresos_caja'
+        managed = True
+        ordering = ['-fecha_egreso']
+
+    def __str__(self):
+        return f"Egreso #{self.id_egreso} - {self.concepto} (Bs {self.monto})"
+
+
+class MovimientoInventario(models.Model):
+    TIPO_CHOICES = [
+        ('Ingreso', 'Ingreso'),
+        ('Cambio de Almacén (Salida)', 'Cambio de Almacén (Salida)'),
+        ('Cambio de Almacén (Entrada)', 'Cambio de Almacén (Entrada)'),
+        ('Ajuste', 'Ajuste'),
+        ('Venta', 'Venta'),
+        ('Anulación Venta', 'Anulación Venta'),
+    ]
+
+    id_movimiento = models.AutoField(primary_key=True)
+    id_producto = models.ForeignKey(
+        Producto,
+        on_delete=models.RESTRICT,
+        db_column='id_producto',
+        related_name='movimientos',
+    )
+    id_sucursal = models.ForeignKey(
+        Sucursal,
+        on_delete=models.RESTRICT,
+        db_column='id_sucursal',
+        related_name='movimientos_inventario',
+    )
+    id_sucursal_destino = models.ForeignKey(
+        Sucursal,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_sucursal_destino',
+        related_name='movimientos_inventario_destino',
+    )
+    id_almacen = models.ForeignKey(
+        Almacen,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_almacen',
+        related_name='movimientos_almacen',
+    )
+    id_almacen_destino = models.ForeignKey(
+        Almacen,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_almacen_destino',
+        related_name='movimientos_almacen_destino',
+    )
+    id_usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.RESTRICT,
+        db_column='id_usuario',
+        related_name='movimientos_inventario',
+    )
+    tipo_movimiento = models.CharField(max_length=40, choices=TIPO_CHOICES)
+    cantidad = models.IntegerField()
+    stock_anterior = models.IntegerField()
+    stock_nuevo = models.IntegerField()
+    motivo = models.TextField()
+    referencia = models.CharField(max_length=60, blank=True, null=True)
+    fecha_movimiento = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'movimientos_inventario'
+        managed = True
+        ordering = ['-fecha_movimiento']
+
+    def __str__(self):
+        return f"{self.tipo_movimiento} - {self.id_producto} ({self.cantidad})"

@@ -6,19 +6,72 @@ from rest_framework import status
 from rest_framework import filters
 from rest_framework.decorators import action
 from django.db import transaction
-from django.db.models import IntegerField, OuterRef, Q, Subquery, Value
+from django.db.models import IntegerField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from .models import (
-    Rol, Sucursal, Categoria, Usuario, Cliente, Producto, 
-    Inventario, Venta, DetalleVenta, ServicioTecnico
+    Rol, Sucursal, Almacen, Categoria, Usuario, Cliente, Producto, 
+    Inventario, Venta, DetalleVenta, ServicioTecnico, CajaInicio, EgresoCaja, MovimientoInventario
 )
 from .serializers import (
-    RolSerializer, SucursalSerializer, CategoriaSerializer, 
+    RolSerializer, SucursalSerializer, AlmacenSerializer, CategoriaSerializer, 
     UsuarioSerializer, ClienteSerializer, ProductoSerializer, 
     InventarioSerializer, VentaSerializer, DetalleVentaSerializer, 
-    ServicioTecnicoSerializer, UserProfileSerializer
+    ServicioTecnicoSerializer, UserProfileSerializer, CajaInicioSerializer, EgresoCajaSerializer,
+    MovimientoInventarioSerializer
 )
+
+
+def get_or_create_almacen_principal(sucursal):
+    if not sucursal:
+        return None
+    almacen = Almacen.objects.filter(id_sucursal=sucursal, activo=True, es_principal=True).first()
+    if not almacen:
+        almacen = Almacen.objects.filter(id_sucursal=sucursal, activo=True).first()
+    if not almacen:
+        almacen, _ = Almacen.objects.get_or_create(
+            nombre='Almacén Principal',
+            id_sucursal=sucursal,
+            defaults={
+                'ubicacion': sucursal.direccion or 'Sucursal',
+                'es_principal': True,
+                'activo': True,
+            },
+        )
+    return almacen
+
+
+def registrar_movimiento_inventario(
+    *,
+    producto,
+    sucursal,
+    usuario,
+    tipo_movimiento,
+    cantidad,
+    stock_anterior,
+    stock_nuevo,
+    motivo,
+    referencia=None,
+    sucursal_destino=None,
+    almacen=None,
+    almacen_destino=None,
+):
+    if not sucursal or not usuario:
+        return None
+    return MovimientoInventario.objects.create(
+        id_producto=producto,
+        id_sucursal=sucursal,
+        id_sucursal_destino=sucursal_destino,
+        id_almacen=almacen,
+        id_almacen_destino=almacen_destino,
+        id_usuario=usuario,
+        tipo_movimiento=tipo_movimiento,
+        cantidad=cantidad,
+        stock_anterior=stock_anterior,
+        stock_nuevo=stock_nuevo,
+        motivo=motivo,
+        referencia=referencia,
+    )
 
 class RolViewSet(viewsets.ReadOnlyModelViewSet):
     """
@@ -45,6 +98,10 @@ class SucursalViewSet(viewsets.ModelViewSet):
             return Sucursal.objects.all().order_by('pk')
         # Otros solo ven su sucursal
         return Sucursal.objects.filter(pk=user.id_sucursal.pk).order_by('pk')
+
+    def perform_create(self, serializer):
+        sucursal = serializer.save()
+        get_or_create_almacen_principal(sucursal)
 
     def destroy(self, request, *args, **kwargs):
         """Soft delete: desactiva la sucursal en lugar de eliminarla físicamente."""
@@ -155,8 +212,8 @@ class UsuarioViewSet(viewsets.ModelViewSet):
             # Otros solo ven usuarios de su sucursal
             queryset = Usuario.objects.filter(id_sucursal=user.id_sucursal)
         
-        # Filtrar activos por defecto
-        if not incluir_inactivos:
+        # Filtrar activos por defecto solo en el listado
+        if self.action == 'list' and not incluir_inactivos:
             queryset = queryset.filter(activo=True)
         
         return queryset.order_by('pk')
@@ -305,12 +362,30 @@ class ProductoViewSet(viewsets.ModelViewSet):
         if not incluir_inactivos:
             queryset = queryset.filter(activo=True)
 
+        almacen_id = self.request.query_params.get('id_almacen')
         sucursal = self._get_effective_sucursal()
-        if sucursal is not None:
+        if almacen_id:
             stock_subquery = Inventario.objects.filter(
                 id_producto=OuterRef('pk'),
-                id_sucursal=sucursal
+                id_almacen_id=almacen_id,
             ).values('cantidad')[:1]
+            queryset = queryset.annotate(
+                stock_sucursal=Coalesce(
+                    Subquery(stock_subquery, output_field=IntegerField()),
+                    Value(0),
+                    output_field=IntegerField(),
+                )
+            )
+        elif sucursal is not None:
+            stock_subquery = (
+                Inventario.objects.filter(
+                    id_producto=OuterRef('pk'),
+                    id_sucursal=sucursal,
+                )
+                .values('id_producto')
+                .annotate(total=Sum('cantidad'))
+                .values('total')[:1]
+            )
             queryset = queryset.annotate(
                 stock_sucursal=Coalesce(
                     Subquery(stock_subquery, output_field=IntegerField()),
@@ -353,11 +428,19 @@ class ProductoViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        almacen_id = request.data.get('id_almacen')
+        if almacen_id:
+            almacen = Almacen.objects.filter(pk=almacen_id, id_sucursal=sucursal, activo=True).first()
+            if not almacen:
+                return Response({'error': 'Almacén no válido para esta sucursal.'}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            almacen = get_or_create_almacen_principal(sucursal)
+
         with transaction.atomic():
             inv, _ = Inventario.objects.select_for_update().get_or_create(
                 id_producto=producto,
-                id_sucursal=sucursal,
-                defaults={'cantidad': 0}
+                id_almacen=almacen,
+                defaults={'id_sucursal': sucursal, 'cantidad': 0}
             )
             if cantidad is not None:
                 try:
@@ -376,8 +459,22 @@ class ProductoViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
+            stock_ant = inv.cantidad
             inv.cantidad = nueva_cantidad
             inv.save()
+
+            if stock_ant != nueva_cantidad:
+                registrar_movimiento_inventario(
+                    producto=producto,
+                    sucursal=sucursal,
+                    almacen=almacen,
+                    usuario=request.user,
+                    tipo_movimiento='Ajuste',
+                    cantidad=abs(nueva_cantidad - stock_ant),
+                    stock_anterior=stock_ant,
+                    stock_nuevo=nueva_cantidad,
+                    motivo=request.data.get('motivo') or 'Ajuste rápido de stock',
+                )
 
         return Response({
             'id_producto': producto.id_producto,
@@ -529,20 +626,25 @@ class VentaViewSet(viewsets.ModelViewSet):
         if user.id_rol.numero_rol == 1:
             # Super Admin puede especificar sucursal; si no envía una, usar la suya
             sucursal = serializer.validated_data.get('id_sucursal') or user.id_sucursal
-            serializer.save(
-                id_sucursal=sucursal,
-                id_usuario=user,
-                monto_efectivo=monto_efectivo,
-                monto_qr=monto_qr,
-            )
         else:
-            # Otros: forzar su sucursal y usuario
-            serializer.save(
-                id_sucursal=user.id_sucursal,
-                id_usuario=user,
-                monto_efectivo=monto_efectivo,
-                monto_qr=monto_qr,
-            )
+            sucursal = user.id_sucursal
+
+        caja_abierta = CajaInicio.objects.filter(
+            id_sucursal=sucursal,
+            estado='Abierta',
+        ).first()
+        if not caja_abierta:
+            raise ValidationError({
+                'detail': 'No hay una caja abierta en esta sucursal. Realiza primero la apertura en Caja Inicio para poder registrar ventas.'
+            })
+
+        serializer.save(
+            id_sucursal=sucursal,
+            id_usuario=user,
+            id_caja=caja_abierta,
+            monto_efectivo=monto_efectivo,
+            monto_qr=monto_qr,
+        )
     
     @action(detail=True, methods=['patch'])
     def anular(self, request, pk=None):
@@ -573,13 +675,30 @@ class VentaViewSet(viewsets.ModelViewSet):
         for detalle in detalles:
             if detalle.id_producto.stock_ilimitado:
                 continue
-            inventario = Inventario.objects.filter(
-                id_producto=detalle.id_producto,
-                id_sucursal=venta.id_sucursal
-            ).first()
+            inventario = (
+                Inventario.objects.filter(
+                    id_producto=detalle.id_producto,
+                    id_sucursal=venta.id_sucursal,
+                )
+                .order_by('-id_almacen__es_principal', 'pk')
+                .first()
+            )
             if inventario:
+                stock_ant = inventario.cantidad
                 inventario.cantidad += detalle.cantidad
                 inventario.save()
+                registrar_movimiento_inventario(
+                    producto=detalle.id_producto,
+                    sucursal=venta.id_sucursal,
+                    almacen=inventario.id_almacen,
+                    usuario=request.user,
+                    tipo_movimiento='Anulación Venta',
+                    cantidad=detalle.cantidad,
+                    stock_anterior=stock_ant,
+                    stock_nuevo=inventario.cantidad,
+                    motivo=f"Anulación de venta: {motivo}",
+                    referencia=venta.numero_boleta,
+                )
         
         # Anular venta
         venta.estado = 'Anulada'
@@ -625,11 +744,25 @@ class DetalleVentaViewSet(viewsets.ModelViewSet):
         # Obtener la sucursal de la venta
         sucursal = id_venta.id_sucursal
         
-        # Buscar inventario de este producto en esta sucursal
-        inventario = Inventario.objects.filter(
-            id_producto=id_producto,
-            id_sucursal=sucursal
-        ).first()
+        # Buscar inventario de este producto en esta sucursal (prioriza almacén principal o con stock suficiente)
+        inventario = (
+            Inventario.objects.filter(
+                id_producto=id_producto,
+                id_sucursal=sucursal,
+                cantidad__gte=cantidad,
+            )
+            .order_by('-id_almacen__es_principal', '-cantidad')
+            .first()
+        )
+        if not inventario:
+            inventario = (
+                Inventario.objects.filter(
+                    id_producto=id_producto,
+                    id_sucursal=sucursal,
+                )
+                .order_by('-id_almacen__es_principal', '-cantidad')
+                .first()
+            )
         
         # Validar existencia de inventario
         if not inventario:
@@ -647,7 +780,21 @@ class DetalleVentaViewSet(viewsets.ModelViewSet):
         serializer.save(costo_unitario=costo_actual)
         
         # Descontar del inventario
+        stock_ant = inventario.cantidad
         inventario.cantidad -= cantidad
+        inventario.save()
+        registrar_movimiento_inventario(
+            producto=id_producto,
+            sucursal=sucursal,
+            almacen=inventario.id_almacen,
+            usuario=self.request.user if self.request else id_venta.id_usuario,
+            tipo_movimiento='Venta',
+            cantidad=cantidad,
+            stock_anterior=stock_ant,
+            stock_nuevo=inventario.cantidad,
+            motivo='Salida por venta en POS',
+            referencia=id_venta.numero_boleta,
+        )
         inventario.save()
 
 class ServicioTecnicoViewSet(viewsets.ModelViewSet):
@@ -727,22 +874,27 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
         if user.id_rol.numero_rol == 1:
             # Super Admin puede especificar sucursal; si no envía una, usar la suya
             sucursal = serializer.validated_data.get('id_sucursal') or user.id_sucursal
-            serializer.save(
-                id_sucursal=sucursal,
-                id_usuario=user,
-                saldo=saldo,
-                monto_efectivo=monto_efectivo,
-                monto_qr=monto_qr,
-            )
         else:
-            # Otros: forzar su sucursal y usuario
-            serializer.save(
-                id_sucursal=user.id_sucursal,
-                id_usuario=user,
-                saldo=saldo,
-                monto_efectivo=monto_efectivo,
-                monto_qr=monto_qr,
-            )
+            sucursal = user.id_sucursal
+
+        caja_abierta = CajaInicio.objects.filter(
+            id_sucursal=sucursal,
+            estado='Abierta',
+        ).first()
+        if not caja_abierta:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({
+                'detail': 'No hay una caja abierta en esta sucursal. Realiza primero la apertura en Caja Inicio para poder registrar servicios.'
+            })
+
+        serializer.save(
+            id_sucursal=sucursal,
+            id_usuario=user,
+            id_caja=caja_abierta,
+            saldo=saldo,
+            monto_efectivo=monto_efectivo,
+            monto_qr=monto_qr,
+        )
     
     def perform_update(self, serializer):
         """
@@ -853,3 +1005,620 @@ class UserProfileView(APIView):
             serializer.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CajaInicioViewSet(viewsets.ModelViewSet):
+    queryset = CajaInicio.objects.select_related('id_usuario', 'id_sucursal').all().order_by('-hora_apertura')
+    serializer_class = CajaInicioSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['id_usuario__nombre_apellido', 'observaciones', 'id_sucursal__nombre']
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = CajaInicio.objects.select_related('id_usuario', 'id_sucursal').all().order_by('-hora_apertura')
+
+        if user.id_rol.numero_rol == 1:
+            id_sucursal = self.request.query_params.get('id_sucursal')
+            if id_sucursal:
+                qs = qs.filter(id_sucursal_id=id_sucursal)
+        else:
+            qs = qs.filter(id_sucursal=user.id_sucursal)
+
+        estado = self.request.query_params.get('estado')
+        if estado:
+            qs = qs.filter(estado=estado)
+
+        return qs
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.id_rol.numero_rol == 1:
+            sucursal = serializer.validated_data.get('id_sucursal') or user.id_sucursal
+        else:
+            sucursal = user.id_sucursal
+
+        if not sucursal:
+            raise serializers.ValidationError({
+                'id_sucursal': 'El usuario no tiene una sucursal asignada.'
+            })
+
+        if CajaInicio.objects.filter(id_sucursal=sucursal, estado='Abierta').exists():
+            raise serializers.ValidationError({
+                'detail': 'Ya existe una caja abierta para esta sucursal. Ciérrala antes de iniciar una nueva jornada.'
+            })
+
+        serializer.save(id_usuario=user, id_sucursal=sucursal)
+
+    def _calcular_resumen_arqueo(self, caja):
+        from decimal import Decimal
+
+        ventas_qs = Venta.objects.filter(id_caja=caja, estado='Completada')
+        ventas_efectivo = Decimal('0')
+        ventas_qr = Decimal('0')
+        for v in ventas_qs:
+            if v.tipo_pago == 'Mixto':
+                ventas_efectivo += v.monto_efectivo or Decimal('0')
+                ventas_qr += v.monto_qr or Decimal('0')
+            elif v.tipo_pago == 'QR':
+                ventas_qr += v.monto_qr if (v.monto_qr or Decimal('0')) > 0 else (v.total_venta or Decimal('0'))
+            else:
+                ventas_efectivo += v.monto_efectivo if (v.monto_efectivo or Decimal('0')) > 0 else (v.total_venta or Decimal('0'))
+
+        servicios_qs = ServicioTecnico.objects.filter(id_caja=caja).exclude(estado='Anulado')
+        servicios_efectivo = Decimal('0')
+        servicios_qr = Decimal('0')
+        for s in servicios_qs:
+            if s.tipo_pago == 'Mixto':
+                servicios_efectivo += s.monto_efectivo or Decimal('0')
+                servicios_qr += s.monto_qr or Decimal('0')
+            elif s.tipo_pago == 'QR':
+                servicios_qr += s.monto_qr if (s.monto_qr or Decimal('0')) > 0 else (s.adelanto or Decimal('0'))
+            else:
+                servicios_efectivo += s.monto_efectivo if (s.monto_efectivo or Decimal('0')) > 0 else (s.adelanto or Decimal('0'))
+
+        egresos_qs = EgresoCaja.objects.filter(id_caja=caja, estado='Activo')
+        egresos_efectivo = Decimal('0')
+        egresos_qr = Decimal('0')
+        for e in egresos_qs:
+            if e.metodo_pago == 'QR':
+                egresos_qr += e.monto or Decimal('0')
+            else:
+                egresos_efectivo += e.monto or Decimal('0')
+
+        monto_inicial = caja.monto_inicial or Decimal('0')
+        efectivo_esperado = monto_inicial + ventas_efectivo + servicios_efectivo - egresos_efectivo
+        total_qr = ventas_qr + servicios_qr - egresos_qr
+
+        return {
+            'monto_inicial': float(monto_inicial),
+            'ventas_efectivo': float(ventas_efectivo),
+            'ventas_qr': float(ventas_qr),
+            'servicios_efectivo': float(servicios_efectivo),
+            'servicios_qr': float(servicios_qr),
+            'egresos_efectivo': float(egresos_efectivo),
+            'egresos_qr': float(egresos_qr),
+            'efectivo_esperado': float(efectivo_esperado),
+            'total_qr': float(total_qr),
+            'cantidad_ventas': ventas_qs.count(),
+            'cantidad_servicios': servicios_qs.count(),
+            'cantidad_egresos': egresos_qs.count(),
+        }
+
+    @action(detail=False, methods=['get'])
+    def estado_actual(self, request):
+        """Retorna si la sucursal actual tiene una caja abierta y su arqueo en tiempo real"""
+        user = request.user
+        if user.id_rol.numero_rol == 1:
+            id_sucursal = request.query_params.get('id_sucursal') or user.id_sucursal_id
+        else:
+            id_sucursal = user.id_sucursal_id
+
+        if not id_sucursal:
+            return Response({'abierta': False, 'caja': None, 'resumen': None})
+
+        caja = (
+            CajaInicio.objects.select_related('id_usuario', 'id_sucursal')
+            .filter(id_sucursal_id=id_sucursal, estado='Abierta')
+            .order_by('-hora_apertura')
+            .first()
+        )
+        if not caja:
+            return Response({'abierta': False, 'caja': None, 'resumen': None})
+
+        return Response({
+            'abierta': True,
+            'caja': CajaInicioSerializer(caja).data,
+            'resumen': self._calcular_resumen_arqueo(caja),
+        })
+
+    @action(detail=True, methods=['patch'])
+    def cerrar(self, request, pk=None):
+        """Realizar arqueo y cerrar la jornada de caja actual"""
+        from decimal import Decimal, InvalidOperation
+
+        caja = self.get_object()
+        if caja.estado == 'Cerrada':
+            return Response(
+                {'error': 'Esta caja ya se encuentra cerrada.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        monto_cierre_raw = request.data.get('monto_cierre')
+        if monto_cierre_raw in (None, ''):
+            return Response(
+                {'error': 'Debes ingresar el dinero físico contado (monto de cierre) para realizar el arqueo.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            monto_cierre_dec = Decimal(str(monto_cierre_raw))
+        except (InvalidOperation, TypeError, ValueError):
+            return Response(
+                {'error': 'El dinero físico contado debe ser un valor numérico válido.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if monto_cierre_dec < 0:
+            return Response(
+                {'error': 'El dinero físico contado no puede ser negativo.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        resumen = self._calcular_resumen_arqueo(caja)
+        esperado_dec = Decimal(str(resumen['efectivo_esperado']))
+        diferencia_dec = monto_cierre_dec - esperado_dec
+
+        observaciones = request.data.get('observaciones')
+        if observaciones is not None and str(observaciones).strip():
+            caja.observaciones = str(observaciones).strip()
+
+        caja.monto_cierre = monto_cierre_dec
+        caja.ventas_efectivo = Decimal(str(resumen['ventas_efectivo']))
+        caja.ventas_qr = Decimal(str(resumen['ventas_qr']))
+        caja.servicios_efectivo = Decimal(str(resumen['servicios_efectivo']))
+        caja.servicios_qr = Decimal(str(resumen['servicios_qr']))
+        caja.egresos_efectivo = Decimal(str(resumen['egresos_efectivo']))
+        caja.egresos_qr = Decimal(str(resumen['egresos_qr']))
+        caja.monto_esperado = esperado_dec
+        caja.diferencia = diferencia_dec
+        caja.estado = 'Cerrada'
+        caja.fecha_cierre = timezone.now()
+        caja.save()
+
+        return Response(CajaInicioSerializer(caja).data)
+
+
+class EgresoCajaViewSet(viewsets.ModelViewSet):
+    queryset = EgresoCaja.objects.select_related('id_usuario', 'id_sucursal', 'id_caja').all().order_by('-fecha_egreso')
+    serializer_class = EgresoCajaSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['concepto', 'nota', 'numero_comprobante', 'id_usuario__nombre_apellido']
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = EgresoCaja.objects.select_related('id_usuario', 'id_sucursal', 'id_caja').all().order_by('-fecha_egreso')
+
+        if user.id_rol.numero_rol == 1:
+            id_sucursal = self.request.query_params.get('id_sucursal')
+            if id_sucursal:
+                qs = qs.filter(id_sucursal_id=id_sucursal)
+        else:
+            qs = qs.filter(id_sucursal=user.id_sucursal)
+
+        id_caja = self.request.query_params.get('id_caja')
+        if id_caja:
+            qs = qs.filter(id_caja_id=id_caja)
+
+        return qs
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.id_rol.numero_rol == 1:
+            sucursal = serializer.validated_data.get('id_sucursal') or user.id_sucursal
+        else:
+            sucursal = user.id_sucursal
+
+        if not sucursal:
+            raise serializers.ValidationError({'id_sucursal': 'El usuario no tiene sucursal asignada.'})
+
+        caja_abierta = CajaInicio.objects.filter(id_sucursal=sucursal, estado='Abierta').first()
+        if not caja_abierta:
+            raise serializers.ValidationError({
+                'detail': 'No hay una caja abierta en esta sucursal. Abre la caja en Caja Inicio antes de registrar egresos.'
+            })
+
+        serializer.save(id_usuario=user, id_sucursal=sucursal, id_caja=caja_abierta)
+
+    @action(detail=True, methods=['patch'])
+    def anular(self, request, pk=None):
+        egreso = self.get_object()
+        if egreso.estado == 'Anulado':
+            return Response(
+                {'error': 'Este egreso ya está anulado.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        motivo = request.data.get('motivo_anulacion', '').strip()
+        if not motivo:
+            return Response(
+                {'error': 'Debes indicar un motivo para anular el egreso.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        egreso.estado = 'Anulado'
+        egreso.motivo_anulacion = motivo
+        egreso.fecha_anulacion = timezone.now()
+        egreso.save()
+        return Response(EgresoCajaSerializer(egreso).data)
+
+
+class MovimientoInventarioViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Kardex / Bitácora de movimientos de inventario + acciones para Ingreso,
+    Ajuste de inventario y Cambio de Almacén (transferencia entre sucursales).
+    """
+    queryset = MovimientoInventario.objects.select_related(
+        'id_producto', 'id_sucursal', 'id_sucursal_destino', 'id_almacen', 'id_almacen_destino', 'id_usuario'
+    ).all().order_by('-fecha_movimiento')
+    serializer_class = MovimientoInventarioSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = [
+        'id_producto__nombre_producto',
+        'id_producto__codigo_barras',
+        'motivo',
+        'referencia',
+        'id_usuario__nombre_apellido',
+        'id_almacen__nombre',
+    ]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = super().get_queryset()
+
+        if user.id_rol.numero_rol == 1:
+            id_sucursal = self.request.query_params.get('id_sucursal')
+            if id_sucursal:
+                qs = qs.filter(id_sucursal_id=id_sucursal)
+        else:
+            qs = qs.filter(id_sucursal=user.id_sucursal)
+
+        id_almacen = self.request.query_params.get('id_almacen')
+        if id_almacen:
+            qs = qs.filter(id_almacen_id=id_almacen)
+
+        tipo = self.request.query_params.get('tipo_movimiento')
+        if tipo:
+            if tipo == 'Cambio de Almacén':
+                qs = qs.filter(tipo_movimiento__startswith='Cambio de Almacén')
+            else:
+                qs = qs.filter(tipo_movimiento=tipo)
+
+        fecha_desde = self.request.query_params.get('fecha_desde')
+        fecha_hasta = self.request.query_params.get('fecha_hasta')
+        if fecha_desde:
+            qs = qs.filter(fecha_movimiento__date__gte=fecha_desde)
+        if fecha_hasta:
+            qs = qs.filter(fecha_movimiento__date__lte=fecha_hasta)
+
+        return qs
+
+    def _resolve_almacen(self, request, param_name='id_almacen'):
+        user = request.user
+        almacen_id = request.data.get(param_name)
+        if almacen_id:
+            qs = Almacen.objects.filter(pk=almacen_id, activo=True)
+            if user.id_rol.numero_rol != 1:
+                qs = qs.filter(id_sucursal=user.id_sucursal)
+            return qs.first()
+        sucursal = user.id_sucursal
+        if user.id_rol.numero_rol == 1 and request.data.get('id_sucursal'):
+            sucursal = Sucursal.objects.filter(pk=request.data.get('id_sucursal')).first() or sucursal
+        return get_or_create_almacen_principal(sucursal)
+
+    @action(detail=False, methods=['get'])
+    def resumen(self, request):
+        qs = self.filter_queryset(self.get_queryset())
+        return Response({
+            'ingresos': qs.filter(tipo_movimiento='Ingreso').count(),
+            'cambios_almacen': qs.filter(tipo_movimiento__startswith='Cambio de Almacén').count(),
+            'ajustes': qs.filter(tipo_movimiento='Ajuste').count(),
+            'ventas': qs.filter(tipo_movimiento='Venta').count(),
+            'total_movimientos': qs.count(),
+        })
+
+    @action(detail=False, methods=['post'])
+    def registrar_ingreso(self, request):
+        producto_id = request.data.get('id_producto')
+        cantidad_raw = request.data.get('cantidad')
+        motivo = str(request.data.get('motivo') or '').strip()
+        referencia = str(request.data.get('referencia') or '').strip() or None
+
+        if not producto_id or cantidad_raw in (None, ''):
+            return Response({'error': 'Producto y cantidad son obligatorios.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not motivo:
+            return Response({'error': 'El motivo del ingreso es obligatorio.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            cantidad = int(cantidad_raw)
+        except (TypeError, ValueError):
+            return Response({'error': 'La cantidad debe ser un entero.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if cantidad <= 0:
+            return Response({'error': 'La cantidad de ingreso debe ser mayor a 0.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        producto = Producto.objects.filter(pk=producto_id).first()
+        if not producto:
+            return Response({'error': 'Producto no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        if producto.stock_ilimitado:
+            return Response({'error': 'El producto tiene stock ilimitado.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        almacen = self._resolve_almacen(request)
+        if not almacen:
+            return Response({'error': 'Almacén no válido o sin sucursal asignada.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            inv, _ = Inventario.objects.select_for_update().get_or_create(
+                id_producto=producto,
+                id_almacen=almacen,
+                defaults={'id_sucursal': almacen.id_sucursal, 'cantidad': 0},
+            )
+            stock_ant = inv.cantidad
+            inv.cantidad += cantidad
+            inv.save()
+
+            mov = registrar_movimiento_inventario(
+                producto=producto,
+                sucursal=almacen.id_sucursal,
+                almacen=almacen,
+                usuario=request.user,
+                tipo_movimiento='Ingreso',
+                cantidad=cantidad,
+                stock_anterior=stock_ant,
+                stock_nuevo=inv.cantidad,
+                motivo=motivo,
+                referencia=referencia,
+            )
+
+        return Response(MovimientoInventarioSerializer(mov).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'])
+    def ajustar_inventario(self, request):
+        producto_id = request.data.get('id_producto')
+        nueva_raw = request.data.get('nueva_cantidad')
+        motivo = str(request.data.get('motivo') or '').strip()
+        referencia = str(request.data.get('referencia') or '').strip() or None
+
+        if not producto_id or nueva_raw in (None, ''):
+            return Response({'error': 'Producto y nueva cantidad son obligatorios.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not motivo:
+            return Response({'error': 'El motivo del ajuste es obligatorio.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            nueva_cantidad = int(nueva_raw)
+        except (TypeError, ValueError):
+            return Response({'error': 'La cantidad debe ser un entero.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if nueva_cantidad < 0:
+            return Response({'error': 'El stock no puede ser negativo.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        producto = Producto.objects.filter(pk=producto_id).first()
+        if not producto:
+            return Response({'error': 'Producto no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        if producto.stock_ilimitado:
+            return Response({'error': 'El producto tiene stock ilimitado.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        almacen = self._resolve_almacen(request)
+        if not almacen:
+            return Response({'error': 'Almacén no válido o sin sucursal asignada.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            inv, _ = Inventario.objects.select_for_update().get_or_create(
+                id_producto=producto,
+                id_almacen=almacen,
+                defaults={'id_sucursal': almacen.id_sucursal, 'cantidad': 0},
+            )
+            stock_ant = inv.cantidad
+            if stock_ant == nueva_cantidad:
+                return Response({'error': 'La nueva cantidad es igual al stock actual.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            inv.cantidad = nueva_cantidad
+            inv.save()
+
+            mov = registrar_movimiento_inventario(
+                producto=producto,
+                sucursal=almacen.id_sucursal,
+                almacen=almacen,
+                usuario=request.user,
+                tipo_movimiento='Ajuste',
+                cantidad=abs(nueva_cantidad - stock_ant),
+                stock_anterior=stock_ant,
+                stock_nuevo=nueva_cantidad,
+                motivo=motivo,
+                referencia=referencia,
+            )
+
+        return Response(MovimientoInventarioSerializer(mov).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'])
+    def transferir(self, request):
+        producto_id = request.data.get('id_producto')
+        cantidad_raw = request.data.get('cantidad')
+        origen_id = request.data.get('id_almacen_origen')
+        destino_id = request.data.get('id_almacen_destino')
+        motivo = str(request.data.get('motivo') or '').strip()
+        referencia = str(request.data.get('referencia') or '').strip() or None
+
+        if not producto_id or cantidad_raw in (None, '') or not origen_id or not destino_id:
+            return Response(
+                {'error': 'Producto, cantidad, almacén origen y almacén destino son obligatorios.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not motivo:
+            return Response({'error': 'El motivo del cambio de almacén es obligatorio.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            cantidad = int(cantidad_raw)
+        except (TypeError, ValueError):
+            return Response({'error': 'La cantidad debe ser un entero.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if cantidad <= 0:
+            return Response({'error': 'La cantidad a transferir debe ser mayor a 0.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        producto = Producto.objects.filter(pk=producto_id).first()
+        if not producto:
+            return Response({'error': 'Producto no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        if producto.stock_ilimitado:
+            return Response({'error': 'No se puede transferir un producto con stock ilimitado.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        almacen_origen = Almacen.objects.select_related('id_sucursal').filter(pk=origen_id, activo=True).first()
+        almacen_destino = Almacen.objects.select_related('id_sucursal').filter(pk=destino_id, activo=True).first()
+        if not almacen_origen or not almacen_destino:
+            return Response({'error': 'Almacén origen o destino no válido.'}, status=status.HTTP_400_BAD_REQUEST)
+        if almacen_origen.id_almacen == almacen_destino.id_almacen:
+            return Response({'error': 'El almacén origen y destino deben ser distintos.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Restricción temporal: solo transferencias entre almacenes de la misma sucursal
+        if almacen_origen.id_sucursal_id != almacen_destino.id_sucursal_id:
+            return Response(
+                {'error': 'Por el momento solo se permiten transferencias entre almacenes de la misma sucursal.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = request.user
+        if user.id_rol.numero_rol != 1 and almacen_origen.id_sucursal_id != user.id_sucursal_id:
+            return Response({'error': 'No tienes permiso sobre esta sucursal.'}, status=status.HTTP_403_FORBIDDEN)
+
+        with transaction.atomic():
+            inv_origen = Inventario.objects.select_for_update().filter(
+                id_producto=producto,
+                id_almacen=almacen_origen,
+            ).first()
+            if not inv_origen or inv_origen.cantidad < cantidad:
+                disponible = inv_origen.cantidad if inv_origen else 0
+                return Response(
+                    {'error': f'Stock insuficiente en "{almacen_origen.nombre}". Disponible: {disponible}.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            inv_destino, _ = Inventario.objects.select_for_update().get_or_create(
+                id_producto=producto,
+                id_almacen=almacen_destino,
+                defaults={'id_sucursal': almacen_destino.id_sucursal, 'cantidad': 0},
+            )
+
+            ant_origen = inv_origen.cantidad
+            inv_origen.cantidad -= cantidad
+            inv_origen.save()
+
+            ant_destino = inv_destino.cantidad
+            inv_destino.cantidad += cantidad
+            inv_destino.save()
+
+            mov_salida = registrar_movimiento_inventario(
+                producto=producto,
+                sucursal=almacen_origen.id_sucursal,
+                almacen=almacen_origen,
+                almacen_destino=almacen_destino,
+                usuario=request.user,
+                tipo_movimiento='Cambio de Almacén (Salida)',
+                cantidad=cantidad,
+                stock_anterior=ant_origen,
+                stock_nuevo=inv_origen.cantidad,
+                motivo=f"Transferencia hacia {almacen_destino.nombre}: {motivo}",
+                referencia=referencia,
+            )
+            registrar_movimiento_inventario(
+                producto=producto,
+                sucursal=almacen_destino.id_sucursal,
+                almacen=almacen_destino,
+                almacen_destino=almacen_origen,
+                usuario=request.user,
+                tipo_movimiento='Cambio de Almacén (Entrada)',
+                cantidad=cantidad,
+                stock_anterior=ant_destino,
+                stock_nuevo=inv_destino.cantidad,
+                motivo=f"Transferencia desde {almacen_origen.nombre}: {motivo}",
+                referencia=referencia,
+            )
+
+        return Response(MovimientoInventarioSerializer(mov_salida).data, status=status.HTTP_201_CREATED)
+
+
+class AlmacenViewSet(viewsets.ModelViewSet):
+    """
+    Gestión de Almacenes por Sucursal (con búsqueda server-side y soft delete).
+    """
+    queryset = Almacen.objects.select_related('id_sucursal').all().order_by('-es_principal', 'nombre')
+    serializer_class = AlmacenSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['nombre', 'ubicacion', 'id_sucursal__nombre']
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = super().get_queryset()
+
+        incluir_inactivos = self.request.query_params.get('incluir_inactivos', 'false').lower() == 'true'
+        if self.action == 'list' and not incluir_inactivos:
+            qs = qs.filter(activo=True)
+
+        if user.id_rol.numero_rol == 1:
+            id_sucursal = self.request.query_params.get('id_sucursal')
+            if id_sucursal:
+                qs = qs.filter(id_sucursal_id=id_sucursal)
+        else:
+            qs = qs.filter(id_sucursal=user.id_sucursal)
+
+        return qs
+
+    def _sync_principal(self, almacen):
+        if almacen.es_principal:
+            Almacen.objects.filter(id_sucursal=almacen.id_sucursal).exclude(pk=almacen.pk).update(es_principal=False)
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.id_rol.numero_rol == 1:
+            sucursal = serializer.validated_data.get('id_sucursal') or user.id_sucursal
+        else:
+            sucursal = user.id_sucursal
+
+        if not sucursal:
+            raise serializers.ValidationError({'id_sucursal': 'No se pudo determinar la sucursal.'})
+
+        almacen = serializer.save(id_sucursal=sucursal)
+        self._sync_principal(almacen)
+
+    def perform_update(self, serializer):
+        almacen = serializer.save()
+        self._sync_principal(almacen)
+
+    def destroy(self, request, *args, **kwargs):
+        almacen = self.get_object()
+        if almacen.es_principal:
+            return Response(
+                {'error': 'No se puede desactivar el Almacén Principal de la sucursal.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        stock_total = Inventario.objects.filter(id_almacen=almacen).aggregate(total=Sum('cantidad'))['total'] or 0
+        if stock_total > 0:
+            return Response(
+                {'error': f'No se puede desactivar "{almacen.nombre}" porque aún tiene {stock_total} unidades en stock. Transfiere el stock primero.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        almacen.activo = False
+        almacen.save()
+        return Response({'message': 'Almacén desactivado correctamente'})
+
+    @action(detail=True, methods=['patch'])
+    def reactivar(self, request, pk=None):
+        almacen = Almacen.objects.filter(pk=pk).first()
+        if not almacen:
+            return Response({'error': 'Almacén no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+        if request.user.id_rol.numero_rol != 1 and almacen.id_sucursal_id != request.user.id_sucursal_id:
+            return Response({'error': 'Sin permiso sobre este almacén.'}, status=status.HTTP_403_FORBIDDEN)
+        almacen.activo = True
+        almacen.save()
+        return Response({'message': 'Almacén reactivado correctamente'})
