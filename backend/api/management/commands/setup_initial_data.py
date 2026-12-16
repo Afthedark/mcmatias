@@ -60,19 +60,19 @@ class Command(BaseCommand):
         if options['create_superuser']:
             rol_super = Rol.objects.get(numero_rol=1)
             
-            if Usuario.objects.filter(correo_electronico='admin@mcmatias.com').exists():
-                self.stdout.write(self.style.WARNING('⚠️  Superusuario admin@mcmatias.com ya existe'))
+            if Usuario.objects.filter(correo_electronico='admin@gmail.com').exists():
+                self.stdout.write(self.style.WARNING('⚠️  Superusuario admin@gmail.com ya existe'))
             else:
                 Usuario.objects.create_superuser(
-                    correo_electronico='admin@mcmatias.com',
-                    nombre_apellido='Administrador del Sistema',
-                    password='admin123',
+                    correo_electronico='admin@gmail.com',
+                    nombre_apellido='Super Administrador',
+                    password='Admin1234!',
                     id_rol=rol_super,
                     id_sucursal=sucursal
                 )
                 self.stdout.write(self.style.SUCCESS('✅ Superusuario creado:'))
-                self.stdout.write('   Email: admin@mcmatias.com')
-                self.stdout.write('   Password: admin123')
+                self.stdout.write('   Email: admin@gmail.com')
+                self.stdout.write('   Password: Admin1234!')
                 self.stdout.write(self.style.WARNING('   ⚠️  CAMBIA LA CONTRASEÑA EN PRODUCCIÓN'))
 
         self.stdout.write(self.style.SUCCESS('\n✅ Setup completado exitosamente'))

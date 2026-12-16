@@ -61,7 +61,7 @@ Para ejecutar en secuencia automatizada la recolección de estáticos (`collects
 > El comando `python manage.py setup_initial_data --create-superuser` verifica y crea únicamente si no existen:
 > - Los 5 roles fijos del sistema (`Super Administrador`, `Administrador`, `Técnico`, `Cajero`, `Técnico y Cajero`).
 > - La `Sucursal Central`.
-> - El usuario inicial `admin@mcmatias.com` (contraseña temporal `admin123`, **cámbiala inmediatamente en producción**).
+> - El usuario inicial `admin@gmail.com` (contraseña temporal `Admin1234!`, **cámbiala inmediatamente en producción**). Si ya existe, no hace nada.
 >
 > Si ya restauraste un backup con tus usuarios reales, puedes omitir `--create-superuser` o usar solo `python manage.py setup_initial_data`.
 
