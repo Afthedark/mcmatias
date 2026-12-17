@@ -142,7 +142,8 @@ export function Header({ onToggleCollapse, onOpenMobile }: HeaderProps) {
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
+            title="Perfil y ajustes"
+            className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
             aria-expanded={menuOpen}
             aria-haspopup="true"
           >
@@ -157,6 +158,7 @@ export function Header({ onToggleCollapse, onOpenMobile }: HeaderProps) {
                 {user?.nombre_rol || ''}
               </p>
             </div>
+            <Settings className="h-4 w-4 text-slate-500 transition-transform duration-200 group-hover:rotate-45 dark:text-slate-400" />
             <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
           </button>
 
