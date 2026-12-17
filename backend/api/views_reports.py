@@ -282,22 +282,29 @@ class ReporteVentasPDFView(ReporteBaseView):
         data_tabla = [['#', 'Fecha', 'Boleta', 'Cliente', 'Vendedor', 'Estado', 
                        'P. Compra', 'P. Venta', 'Ganancia']]
         
-        total_general = 0
-        total_costo_general = 0
+        total_general = 0.0
+        total_costo_general = 0.0
+        anuladas_rows = []
         
         queryset = queryset.prefetch_related('detalleventa_set')
         
         for idx, v in enumerate(queryset, start=1):
-            estado = "Anulado" if v.estado == 'Anulada' else "Completado"
+            es_anulado = v.estado == 'Anulada'
+            estado = "Anulada" if es_anulado else "Completada"
             
             # Calcular usando snapshots
-            precio_compra = 0
-            precio_venta = 0
+            precio_compra = 0.0
+            precio_venta = 0.0
             
-            if v.estado == 'Completada':
-                for det in v.detalleventa_set.all():
-                    precio_compra += (det.costo_unitario * det.cantidad)
-                    precio_venta += (det.precio_venta * det.cantidad)
+            for det in v.detalleventa_set.all():
+                precio_compra += float(det.costo_unitario * det.cantidad)
+                precio_venta += float(det.precio_venta * det.cantidad)
+            if precio_venta == 0.0 and v.total_venta:
+                precio_venta = float(v.total_venta)
+
+            if es_anulado:
+                anuladas_rows.append(idx)
+            else:
                 total_general += precio_venta
                 total_costo_general += precio_compra
             
@@ -310,27 +317,38 @@ class ReporteVentasPDFView(ReporteBaseView):
                 v.id_cliente.nombre_apellido if v.id_cliente else 'S/N',
                 v.id_usuario.nombre_apellido if v.id_usuario else 'S/N',
                 estado,
-                f"{precio_compra:.2f}" if v.estado == 'Completada' else "0.00",
-                f"{precio_venta:.2f}" if v.estado == 'Completada' else f"({v.total_venta:.2f})",
-                f"{ganancia:.2f}" if v.estado == 'Completada' else "0.00"
+                f"{precio_compra:.2f}",
+                f"{precio_venta:.2f}",
+                f"{ganancia:.2f}"
             ]
             data_tabla.append(row)
             
         # Fila Total
-        data_tabla.append(['', '', '', '', '', 'TOTAL:', 
+        total_row_idx = len(data_tabla)
+        data_tabla.append(['', '', '', '', '', 'TOTAL (ACTIVAS):', 
                           f"{total_costo_general:.2f}", 
                           f"{total_general:.2f}", 
                           f"{total_general - total_costo_general:.2f}"])
-            
-        t = Table(data_tabla, colWidths=[30, 85, 70, 80, 80, 65, 60, 60, 60])
-        t.setStyle(TableStyle([
+
+        table_style_cmds = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
             ('GRID', (0, 0), (-1, -1), 1, colors.black),
-        ]))
+            ('BACKGROUND', (0, total_row_idx), (-1, total_row_idx), colors.HexColor('#e2e8f0')),
+            ('FONTNAME', (0, total_row_idx), (-1, total_row_idx), 'Helvetica-Bold'),
+        ]
+        for r_idx in anuladas_rows:
+            table_style_cmds.extend([
+                ('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#fee2e2')),
+                ('TEXTCOLOR', (0, r_idx), (-1, r_idx), colors.HexColor('#991b1b')),
+                ('FONTNAME', (0, r_idx), (-1, r_idx), 'Helvetica-Bold'),
+            ])
+            
+        t = Table(data_tabla, colWidths=[30, 85, 70, 80, 80, 65, 60, 60, 60])
+        t.setStyle(TableStyle(table_style_cmds))
         elements.append(t)
         
         # --- RESUMEN FINANCIERO ---
@@ -393,18 +411,21 @@ class ReporteVentasExcelView(ReporteBaseView):
             precio_compra_total = 0.0
             precio_venta_total = 0.0
 
-            if v.estado == 'Completada':
-                completadas_count += 1
-                for det in v.detalleventa_set.all():
-                    precio_compra_total += float(det.costo_unitario * det.cantidad)
-                    precio_venta_total += float(det.precio_venta * det.cantidad)
-            else:
-                anuladas_count += 1
+            for det in v.detalleventa_set.all():
+                precio_compra_total += float(det.costo_unitario * det.cantidad)
+                precio_venta_total += float(det.precio_venta * det.cantidad)
+            if precio_venta_total == 0.0 and v.total_venta:
+                precio_venta_total = float(v.total_venta)
 
             ganancia = precio_venta_total - precio_compra_total
-            total_compra_global += precio_compra_total
-            total_venta_global += precio_venta_total
-            total_ganancia_global += ganancia
+
+            if v.estado == 'Anulada':
+                anuladas_count += 1
+            else:
+                completadas_count += 1
+                total_compra_global += precio_compra_total
+                total_venta_global += precio_venta_total
+                total_ganancia_global += ganancia
 
             rows_buffer.append([
                 idx,
@@ -455,21 +476,29 @@ class ReporteVentasExcelView(ReporteBaseView):
             cell.alignment = Alignment(horizontal='center', vertical='center')
             cell.border = styles['border']
 
+        fill_anulado = PatternFill(start_color='FEE2E2', end_color='FEE2E2', fill_type='solid')
+        font_anulado = Font(name='Calibri', size=10, bold=True, color='991B1B')
+
         curr_row = start_row + 1
         for idx, row_data in enumerate(rows_buffer):
+            es_anulada = row_data[7] == 'Anulada'
             for c_idx, val in enumerate(row_data, start=1):
                 cell = ws.cell(row=curr_row, column=c_idx, value=val)
-                cell.font = styles['font_regular']
                 cell.border = styles['border']
-                if idx % 2 == 1:
-                    cell.fill = styles['fill_zebra']
+                if es_anulada:
+                    cell.fill = fill_anulado
+                    cell.font = font_anulado
+                else:
+                    cell.font = styles['font_regular']
+                    if idx % 2 == 1:
+                        cell.fill = styles['fill_zebra']
                 if c_idx in (10, 11, 12):
                     cell.number_format = EXCEL_CURRENCY_FMT
                     cell.alignment = Alignment(horizontal='right', vertical='center')
             curr_row += 1
 
         # Fila Totales
-        ws.cell(row=curr_row, column=1, value='TOTALES').font = styles['font_bold']
+        ws.cell(row=curr_row, column=1, value='TOTALES (ACTIVAS)').font = styles['font_bold']
         for c_idx in range(1, 13):
             ws.cell(row=curr_row, column=c_idx).fill = styles['fill_total']
             ws.cell(row=curr_row, column=c_idx).border = styles['border']
