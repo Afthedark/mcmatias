@@ -1,4 +1,4 @@
-import { CheckCircle2, PackageCheck, Wrench } from 'lucide-react';
+import { CheckCircle2, PackageCheck, TrendingUp, Wrench } from 'lucide-react';
 import type { ReporteServiciosKpis as KpisData } from '@/features/reportes_servicios/types/reporteServicios.types';
 import { formatCurrency } from '@/shared/utils/formatters';
 
@@ -11,37 +11,43 @@ export function ReporteServiciosKpis({ kpis }: ReporteServiciosKpisProps) {
     {
       title: 'Ingresos Realizados (Entregados)',
       amount: formatCurrency(kpis.monto_entregado),
-      count: kpis.transacciones_entregado,
-      subtitle: 'serv. entregados',
+      footer: `${kpis.transacciones_entregado} serv. entregados`,
       icon: CheckCircle2,
       containerClass:
-        'bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-emerald-600/20',
+        'bg-emerald-600 bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-emerald-600/20',
+      badgeClass: 'bg-white/20 text-white',
+    },
+    {
+      title: 'Utilidad Neta (Entregados)',
+      amount: formatCurrency(kpis.utilidad_entregado ?? 0),
+      footer: `Repuestos: ${formatCurrency(kpis.costo_repuesto_entregado ?? 0)}`,
+      icon: TrendingUp,
+      containerClass:
+        'bg-indigo-600 bg-gradient-to-br from-indigo-600 to-purple-700 text-white shadow-indigo-600/20',
       badgeClass: 'bg-white/20 text-white',
     },
     {
       title: 'Para Retirar (Listos)',
       amount: formatCurrency(kpis.monto_para_retirar),
-      count: kpis.transacciones_para_retirar,
-      subtitle: 'serv. listos',
+      footer: `${kpis.transacciones_para_retirar} serv. listos`,
       icon: PackageCheck,
       containerClass:
-        'bg-gradient-to-br from-sky-600 to-blue-700 text-white shadow-sky-600/20',
+        'bg-sky-600 bg-gradient-to-br from-sky-600 to-blue-700 text-white shadow-sky-600/20',
       badgeClass: 'bg-white/20 text-white',
     },
     {
       title: 'En Proceso (Taller)',
       amount: formatCurrency(kpis.monto_en_reparacion),
-      count: kpis.transacciones_en_reparacion,
-      subtitle: 'serv. en taller',
+      footer: `${kpis.transacciones_en_reparacion} serv. en taller`,
       icon: Wrench,
       containerClass:
-        'bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/20',
+        'bg-amber-500 bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/20',
       badgeClass: 'bg-white/20 text-white',
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
@@ -54,14 +60,12 @@ export function ReporteServiciosKpis({ kpis }: ReporteServiciosKpisProps) {
                 <p className="text-xs font-semibold tracking-wider uppercase opacity-90">
                   {card.title}
                 </p>
-                <p className="mt-2 text-3xl font-bold tracking-tight">
+                <p className="mt-2 text-2xl font-bold tracking-tight">
                   {card.amount}
                 </p>
                 <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium opacity-95">
                   <Icon className="h-4 w-4" />
-                  <span>
-                    {card.count} {card.subtitle}
-                  </span>
+                  <span>{card.footer}</span>
                 </p>
               </div>
               <div

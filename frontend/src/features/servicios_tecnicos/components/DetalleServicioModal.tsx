@@ -183,9 +183,47 @@ export function DetalleServicioModal({
                   </p>
                   <p>
                     <span className="text-slate-500 dark:text-slate-400">
-                      Costo:{' '}
+                      Monto a Cobrar:{' '}
                     </span>
                     <strong>{formatCurrency(servicio.costo_estimado || 0)}</strong>
+                  </p>
+                  <p>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Total Insumos:{' '}
+                    </span>
+                    <span>{formatCurrency(servicio.costo_repuesto || 0)}</span>
+                  </p>
+                  {servicio.insumos && servicio.insumos.length > 0 && (
+                    <div className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700/70 dark:bg-slate-800/50">
+                      <p className="mb-1 font-medium text-slate-600 dark:text-slate-300">
+                        Detalle de Insumos:
+                      </p>
+                      <ul className="space-y-0.5">
+                        {servicio.insumos.map((insumo, idx) => (
+                          <li
+                            key={insumo.id_insumo ?? idx}
+                            className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300"
+                          >
+                            <span>• {insumo.nombre}</span>
+                            <span className="font-medium">
+                              {formatCurrency(insumo.costo || 0)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <p>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Utilidad:{' '}
+                    </span>
+                    <strong className="text-emerald-600 dark:text-emerald-400">
+                      {formatCurrency(
+                        servicio.utilidad ??
+                          Number(servicio.costo_estimado || 0) -
+                            Number(servicio.costo_repuesto || 0),
+                      )}
+                    </strong>
                   </p>
                   <p>
                     <span className="text-slate-500 dark:text-slate-400">

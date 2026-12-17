@@ -47,7 +47,7 @@ export function CajaInicioPage() {
         isSuperAdmin={isSuperAdmin}
         sucursales={sucursales}
         selectedSucursalId={selectedSucursalId}
-        onChangeSucursalId={setSelectedSucursalId}
+        onSelectSucursal={setSelectedSucursalId}
         estadoActual={estadoActual}
         loadingEstado={loadingEstado}
         submitting={submitting}

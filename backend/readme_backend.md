@@ -117,7 +117,7 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 | `/api/inventario/` | 🔒 Aislado | 🔍 `id_producto__nombre_producto`, `id_producto__codigo_barras` | Stock por sucursal |
 | `/api/ventas/` | 🔒 Aislado | 🔍 `numero_boleta`, `id_cliente__nombre_apellido`, `id_cliente__cedula_identidad` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, `PATCH /anular/` |
 | `/api/detalle_ventas/` | Relación | - | `?id_venta=X`, valida/descuenta stock (omite descuento si `stock_ilimitado=True`) |
-| `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, 3 fotos, `PATCH /anular/` |
+| `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | `insumos_json` (múltiples insumos con nombre y costo), `costo_repuesto`, `utilidad`, `tipo_pago`, `monto_efectivo`, `monto_qr`, 3 fotos, `PATCH /anular/` |
 | `/api/almacenes/` | 🔒 Aislado | 🔍 `nombre`, `ubicacion`, `id_sucursal__nombre` | Almacenes por sucursal, `es_principal`, soft delete + `PATCH /reactivar/` |
 | `/api/caja_inicio/` | 🔒 Aislado | 🔍 `id_usuario__nombre_apellido`, `observaciones`, `id_sucursal__nombre` | Apertura de jornada, `GET /estado_actual/` (arqueo en vivo), `PATCH /{id}/cerrar/` |
 | `/api/egresos_caja/` | 🔒 Aislado | 🔍 `concepto`, `nota`, `numero_comprobante`, `id_usuario__nombre_apellido` | Salidas de dinero con nota obligatoria vinculadas a caja abierta, `PATCH /{id}/anular/` |
@@ -129,6 +129,11 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 
 ## ✨ Actualizaciones Recientes
 
+- **Insumos Múltiples, Utilidad y Anulados en Servicios Técnicos (Migraciones `0030`–`0032`)**:
+  - Modelo `InsumoServicio` (`nombre`, `costo`) vinculado a `ServicioTecnico` mediante `insumos_json` en creación/edición, sincronizando automáticamente `costo_repuesto` y `utilidad`.
+  - Reportes de Servicios (`ReporteServiciosDashboardView`, `ReporteServiciosPDFView` en `landscape(letter)` y `ReporteServiciosExcelView` con `wrap_text`): incluyen `detalle_servicios` y columna **Insumos / Repuestos**, resaltan en rojo los servicios `Anulado` y los excluyen de los totales activos.
+- **Super Administrador Automático (`setup_initial_data`)**:
+  - Soporte de `--create-superuser` en `manage.py setup_initial_data` para crear de forma idempotente el usuario Super Administrador por defecto en despliegues de Dokploy.
 - **Almacenes por Sucursal y Kardex de Inventario (Migraciones `0026`–`0029`)**:
   - Modelo `Almacen` separado de `Sucursal` (con creación automática de *Almacén Principal* por sucursal).
   - `Inventario` y `MovimientoInventario` vinculados a `id_almacen`, con trazabilidad automática en ajustes, ventas y anulaciones, más acciones `registrar_ingreso`, `ajustar_inventario` y `transferir` (entre almacenes de la misma sucursal).

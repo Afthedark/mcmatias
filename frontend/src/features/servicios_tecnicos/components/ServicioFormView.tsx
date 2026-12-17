@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   ClipboardCheck,
+  Plus,
   QrCode,
   Search,
   Trash2,
@@ -96,6 +97,21 @@ export function ServicioFormView({
       ? String(editingServicio.costo_estimado)
       : '',
   );
+  const [insumos, setInsumos] = useState<
+    Array<{ nombre: string; costo: string }>
+  >(() => {
+    if (editingServicio?.insumos && editingServicio.insumos.length > 0) {
+      return editingServicio.insumos.map((item) => ({
+        nombre: item.nombre,
+        costo: String(item.costo ?? '0'),
+      }));
+    }
+    const legacyRepuesto = Number(editingServicio?.costo_repuesto || 0);
+    if (legacyRepuesto > 0) {
+      return [{ nombre: 'Repuesto / Insumo', costo: String(legacyRepuesto) }];
+    }
+    return [];
+  });
   const [adelanto, setAdelanto] = useState(
     editingServicio?.adelanto != null ? String(editingServicio.adelanto) : '',
   );
@@ -220,6 +236,31 @@ export function ServicioFormView({
   };
 
   const costoNum = Number(costoEstimado || 0);
+  const repuestoNum = insumos.reduce(
+    (acc, item) => acc + Number(item.costo || 0),
+    0,
+  );
+  const utilidadNum = costoNum - repuestoNum;
+
+  const handleAddInsumo = () => {
+    setInsumos((prev) => [...prev, { nombre: '', costo: '' }]);
+  };
+
+  const handleUpdateInsumo = (
+    index: number,
+    field: 'nombre' | 'costo',
+    value: string,
+  ) => {
+    setInsumos((prev) =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, [field]: value } : item,
+      ),
+    );
+  };
+
+  const handleRemoveInsumo = (index: number) => {
+    setInsumos((prev) => prev.filter((_, idx) => idx !== index));
+  };
   const efectivoNum = Number(montoEfectivo || 0);
   const qrNum = Number(montoQr || 0);
   const adelantoNum =
@@ -265,9 +306,37 @@ export function ServicioFormView({
     if (catSeleccionada) {
       formData.append('id_categoria', String(catSeleccionada.id_categoria));
     }
+    const validInsumos: Array<{ nombre: string; costo: number }> = [];
+    for (const item of insumos) {
+      const nombreTrim = item.nombre.trim();
+      const costoRaw = item.costo.trim();
+      if (!nombreTrim && !costoRaw) {
+        continue;
+      }
+      if (!nombreTrim) {
+        await Swal.fire(
+          'Insumo incompleto',
+          'Cada insumo o repuesto agregado debe tener un nombre.',
+          'warning',
+        );
+        return;
+      }
+      const costoVal = Number(costoRaw || 0);
+      if (Number.isNaN(costoVal) || costoVal < 0) {
+        await Swal.fire(
+          'Costo inválido',
+          `El costo del insumo "${nombreTrim}" debe ser mayor o igual a 0.`,
+          'warning',
+        );
+        return;
+      }
+      validInsumos.push({ nombre: nombreTrim, costo: costoVal });
+    }
+
     if (costoEstimado !== '') {
       formData.append('costo_estimado', String(costoEstimado));
     }
+    formData.append('insumos_json', JSON.stringify(validInsumos));
     formData.append('adelanto', String(adelantoNum));
     formData.append('tipo_pago', tipoPago);
     if (tipoPago === 'Mixto') {
@@ -578,12 +647,87 @@ export function ServicioFormView({
                 )}
               </div>
 
+              <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700/80 dark:bg-slate-800/40">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                      Insumos / Repuestos Utilizados (Opcional)
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Registra 1 o varios insumos con su costo interno (no se imprime en la boleta).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddInsumo}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Agregar Insumo
+                  </button>
+                </div>
+
+                {insumos.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                    Sin insumos registrados (costo de repuestos: Bs 0.00). Haz clic en &quot;Agregar Insumo&quot; si el equipo requiere repuestos.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {insumos.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                      >
+                        <input
+                          type="text"
+                          value={item.nombre}
+                          onChange={(e) =>
+                            handleUpdateInsumo(idx, 'nombre', e.target.value)
+                          }
+                          placeholder="Nombre del insumo / repuesto (ej. Pantalla OLED)"
+                          className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        />
+                        <div className="flex items-center gap-2">
+                          <div className="relative w-32">
+                            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                              Bs
+                            </span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={item.costo}
+                              onChange={(e) =>
+                                handleUpdateInsumo(idx, 'costo', e.target.value)
+                              }
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-7 pr-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveInsumo(idx)}
+                            title="Quitar insumo"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 dark:hover:bg-rose-900/40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <div className="flex justify-end pt-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Total Insumos: Bs {repuestoNum.toFixed(2)}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label
                   htmlFor="srvCosto"
                   className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
                 >
-                  Costo Estimado (Bs)
+                  Monto a Cobrar al Cliente (Bs)
                 </label>
                 <input
                   id="srvCosto"
@@ -595,6 +739,16 @@ export function ServicioFormView({
                   placeholder="0.00"
                   className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
+                <p
+                  className={[
+                    'mt-1 text-xs font-semibold',
+                    utilidadNum >= 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400',
+                  ].join(' ')}
+                >
+                  Utilidad estimada: Bs {utilidadNum.toFixed(2)}
+                </p>
               </div>
 
               {tipoPago !== 'Mixto' && (

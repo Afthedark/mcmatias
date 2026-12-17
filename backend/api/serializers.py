@@ -1,9 +1,11 @@
+import json
+from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import (
     Rol, Sucursal, Almacen, Categoria, Usuario, Cliente, Producto, 
-    Inventario, Venta, DetalleVenta, ServicioTecnico, CajaInicio, EgresoCaja, MovimientoInventario
+    Inventario, Venta, DetalleVenta, ServicioTecnico, InsumoServicio, CajaInicio, EgresoCaja, MovimientoInventario
 )
 
 
@@ -570,6 +572,12 @@ class DetalleVentaSerializer(serializers.ModelSerializer):
                   'cantidad', 'precio_venta', 'costo_unitario']
         read_only_fields = ['costo_unitario']
 
+class InsumoServicioSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InsumoServicio
+        fields = ['id_insumo', 'nombre', 'costo']
+
+
 class ServicioTecnicoSerializer(serializers.ModelSerializer):
     id_sucursal = serializers.PrimaryKeyRelatedField(
         queryset=Sucursal.objects.all(), required=False
@@ -584,6 +592,78 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
     cel2_sucursal = serializers.CharField(source='id_sucursal.numero_cel2', read_only=True)
     nombre_categoria = serializers.CharField(source='id_categoria.nombre_categoria', read_only=True)
     nombre_tecnico_asignado = serializers.CharField(source='id_tecnico_asignado.nombre_apellido', read_only=True)
+    insumos = InsumoServicioSerializer(many=True, read_only=True)
+    insumos_json = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    utilidad = serializers.SerializerMethodField()
+
+    def get_utilidad(self, obj):
+        cobrar = float(obj.costo_estimado or 0)
+        repuesto = float(obj.costo_repuesto or 0)
+        return round(cobrar - repuesto, 2)
+
+    def validate_costo_repuesto(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('El costo del repuesto no puede ser negativo.')
+        return value
+
+    def _parse_insumos(self, insumos_raw):
+        if insumos_raw is None or str(insumos_raw).strip() == '':
+            return []
+        try:
+            parsed = json.loads(insumos_raw) if isinstance(insumos_raw, str) else insumos_raw
+        except (TypeError, ValueError):
+            raise serializers.ValidationError({'insumos_json': 'Formato JSON inválido para insumos.'})
+        if not isinstance(parsed, list):
+            raise serializers.ValidationError({'insumos_json': 'Los insumos deben enviarse como una lista.'})
+
+        cleaned = []
+        for idx, item in enumerate(parsed, start=1):
+            if not isinstance(item, dict):
+                raise serializers.ValidationError({'insumos_json': f'Insumo #{idx} inválido.'})
+            nombre = str(item.get('nombre') or '').strip()
+            if not nombre:
+                raise serializers.ValidationError({'insumos_json': f'El nombre del insumo #{idx} es obligatorio.'})
+            try:
+                costo_dec = Decimal(str(item.get('costo', 0)))
+            except (InvalidOperation, TypeError, ValueError):
+                raise serializers.ValidationError({'insumos_json': f'Costo inválido en insumo "{nombre}".'})
+            if costo_dec < 0:
+                raise serializers.ValidationError({'insumos_json': f'El costo de "{nombre}" no puede ser negativo.'})
+            cleaned.append({'nombre': nombre[:150], 'costo': costo_dec})
+        return cleaned
+
+    def _sync_insumos(self, instance, insumos_list):
+        instance.insumos.all().delete()
+        total = Decimal('0')
+        for item in insumos_list:
+            InsumoServicio.objects.create(
+                id_servicio=instance,
+                nombre=item['nombre'],
+                costo=item['costo'],
+            )
+            total += item['costo']
+        instance.costo_repuesto = total
+        instance.save(update_fields=['costo_repuesto'])
+
+    def create(self, validated_data):
+        has_insumos = 'insumos_json' in validated_data
+        insumos_raw = validated_data.pop('insumos_json', None)
+        insumos_list = self._parse_insumos(insumos_raw) if has_insumos else []
+        with transaction.atomic():
+            instance = super().create(validated_data)
+            if has_insumos:
+                self._sync_insumos(instance, insumos_list)
+        return instance
+
+    def update(self, instance, validated_data):
+        has_insumos = 'insumos_json' in validated_data
+        insumos_raw = validated_data.pop('insumos_json', None)
+        insumos_list = self._parse_insumos(insumos_raw) if has_insumos else None
+        with transaction.atomic():
+            instance = super().update(instance, validated_data)
+            if has_insumos and insumos_list is not None:
+                self._sync_insumos(instance, insumos_list)
+        return instance
     
     class Meta:
         model = ServicioTecnico
@@ -594,7 +674,8 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
             'id_sucursal', 'nombre_sucursal', 'direccion_sucursal', 'cel1_sucursal', 'cel2_sucursal',
             'id_categoria', 'nombre_categoria',
             'marca_dispositivo', 'modelo_dispositivo',
-            'descripcion_problema', 'costo_estimado', 'adelanto', 'saldo',
+            'descripcion_problema', 'costo_estimado', 'costo_repuesto', 'utilidad',
+            'insumos', 'insumos_json', 'adelanto', 'saldo',
             'tipo_pago', 'monto_efectivo', 'monto_qr',
             'estado', 'fecha_inicio', 'fecha_entrega',
             'id_tecnico_asignado', 'nombre_tecnico_asignado',
@@ -602,7 +683,7 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
             'motivo_anulacion', 'fecha_anulacion',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['numero_servicio', 'id_usuario', 'fecha_entrega', 'fecha_anulacion', 'created_at', 'updated_at', 'saldo']
+        read_only_fields = ['numero_servicio', 'id_usuario', 'fecha_entrega', 'fecha_anulacion', 'created_at', 'updated_at', 'saldo', 'utilidad', 'insumos']
 
 class UserProfileSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, allow_blank=True)

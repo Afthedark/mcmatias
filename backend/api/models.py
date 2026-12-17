@@ -341,6 +341,7 @@ class ServicioTecnico(models.Model):
     descripcion_problema = models.TextField(blank=True, null=True)
     id_categoria = models.ForeignKey(Categoria, on_delete=models.SET_NULL, null=True, db_column='id_categoria')
     costo_estimado = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    costo_repuesto = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     adelanto = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     saldo = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     # Método de pago (Efectivo, QR o Mixto)
@@ -406,6 +407,27 @@ class ServicioTecnico(models.Model):
                 self.numero_servicio = f"ST-{año_actual}-00001"
         
         super().save(*args, **kwargs)
+
+
+class InsumoServicio(models.Model):
+    id_insumo = models.AutoField(primary_key=True)
+    id_servicio = models.ForeignKey(
+        ServicioTecnico,
+        on_delete=models.CASCADE,
+        db_column='id_servicio',
+        related_name='insumos',
+    )
+    nombre = models.CharField(max_length=150)
+    costo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'insumos_servicio'
+        managed = True
+        ordering = ['id_insumo']
+
+    def __str__(self):
+        return f"{self.nombre} (Bs {self.costo})"
 
 
 class CajaInicio(models.Model):

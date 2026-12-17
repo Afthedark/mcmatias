@@ -43,11 +43,11 @@ frontend/src/
     ├── productos/                  # Productos e Inventario unificado (stock ilimitado, fotos/cámara)
     ├── almacenes/                  # CRUD de Almacenes por sucursal
     ├── categorias/                 # Categorías de Productos y Categorías de Servicios
-    ├── caja/                       # Caja Inicio, Arqueo físico en tiempo real y Egresos
+    ├── caja/                       # Caja Inicio (sucursal bloqueada p/ roles, selector p/ Super Admin), Arqueo y Egresos
     ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas panorámicas
-    ├── servicios_tecnicos/         # Formulario 4 pasos, 3 fotos/cámara, pagos Mixtos, boletas
+    ├── servicios_tecnicos/         # Formulario 4 pasos, múltiples insumos y utilidad, 3 fotos, boletas panorámicas
     ├── clientes/                   # CRUD con búsqueda server-side y soft delete
-    ├── reportes_servicios/         # KPIs, 5 gráficos Chart.js y exportación PDF/Excel
+    ├── reportes_servicios/         # KPIs, 5 gráficos, tabla de insumos/utilidad, anulados en rojo y PDF/Excel
     ├── reportes_ventas/            # KPIs, 6 gráficos Chart.js y exportación PDF/Excel
     ├── reportes_cobranzas/         # Cobranzas y Egresos (Desde/Hasta, sucursal, PDF/Excel)
     ├── reportes_inventario/        # Kardex: Ingresos, Cambios de Almacén, Ajustes y PDF/Excel
@@ -120,3 +120,4 @@ npm run lint
 - **Búsqueda 100% Backend**: Todos los listados buscan mediante `?search=` contra la API con debounce de `300ms` y cancelación con `AbortController`.
 - **Soft Delete Uniforme**: Productos, Categorías, Clientes, Sucursales y Usuarios usan desactivación lógica (`activo = false`) con opción de mostrar inactivos y reactivar. Ventas y Servicios Técnicos usan anulación lógica con motivo.
 - **Pagos Flexibles**: Tanto Ventas como Servicios Técnicos soportan **Efectivo**, **QR** y **Pago Mixto** con cálculo automático del saldo restante.
+- **Tema Claro por defecto y Perfil**: La interfaz inicia en modo claro con alternancia a modo oscuro desde el Header, e incluye ícono de engranaje en el menú de perfil.

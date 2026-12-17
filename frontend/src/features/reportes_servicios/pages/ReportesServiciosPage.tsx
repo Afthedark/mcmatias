@@ -2,6 +2,7 @@ import { Wrench } from 'lucide-react';
 import { ReporteServiciosCharts } from '@/features/reportes_servicios/components/ReporteServiciosCharts';
 import { ReporteServiciosFiltros } from '@/features/reportes_servicios/components/ReporteServiciosFiltros';
 import { ReporteServiciosKpis } from '@/features/reportes_servicios/components/ReporteServiciosKpis';
+import { ReporteServiciosTabla } from '@/features/reportes_servicios/components/ReporteServiciosTabla';
 import { useReporteServicios } from '@/features/reportes_servicios/hooks/useReporteServicios';
 import { Loader } from '@/shared/components/Loader';
 
@@ -57,6 +58,7 @@ export function ReportesServiciosPage() {
         <div className="space-y-6">
           <ReporteServiciosKpis kpis={data.kpis} />
           <ReporteServiciosCharts data={data} />
+          <ReporteServiciosTabla servicios={data.detalle_servicios ?? []} />
         </div>
       )}
     </div>

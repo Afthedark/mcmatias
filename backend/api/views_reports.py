@@ -13,10 +13,10 @@ from openpyxl.utils import get_column_letter
 from decimal import Decimal
 from collections import defaultdict
 from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 import io
 
 from .models import Venta, ServicioTecnico, Sucursal, EgresoCaja, MovimientoInventario
@@ -537,6 +537,37 @@ class ReporteServiciosDashboardView(ReporteBaseView):
             'data': [horas_dict[h] for h in range(24)]
         }
 
+        detalle_qs = queryset.select_related(
+            'id_cliente', 'id_sucursal', 'id_tecnico_asignado'
+        ).prefetch_related('insumos').order_by('-fecha_inicio')
+
+        detalle_servicios = []
+        for s in detalle_qs:
+            cobro_val = float(s.costo_estimado or 0)
+            rep_val = float(s.costo_repuesto or 0)
+            detalle_servicios.append({
+                'id_servicio': s.id_servicio,
+                'numero_servicio': s.numero_servicio or f"ST-{s.id_servicio}",
+                'fecha_inicio': timezone.localtime(s.fecha_inicio).strftime('%d/%m/%Y %H:%M') if s.fecha_inicio else '',
+                'fecha_entrega': timezone.localtime(s.fecha_entrega).strftime('%d/%m/%Y %H:%M') if s.fecha_entrega else None,
+                'sucursal': s.id_sucursal.nombre if s.id_sucursal else '-',
+                'cliente': s.id_cliente.nombre_apellido if s.id_cliente else '-',
+                'dispositivo': f"{s.marca_dispositivo} {s.modelo_dispositivo}".strip(),
+                'estado': s.estado,
+                'tecnico': s.id_tecnico_asignado.nombre_apellido if s.id_tecnico_asignado else 'Sin asignar',
+                'insumos': [
+                    {
+                        'id_insumo': ins.id_insumo,
+                        'nombre': ins.nombre,
+                        'costo': float(ins.costo or 0),
+                    }
+                    for ins in s.insumos.all()
+                ],
+                'costo_repuesto': rep_val,
+                'costo_estimado': cobro_val,
+                'utilidad': cobro_val - rep_val,
+            })
+
         return Response({
             'grafico_estado': {
                 'labels': [item['estado'] for item in por_estado],
@@ -562,6 +593,15 @@ class ReporteServiciosDashboardView(ReporteBaseView):
                 # 1. Entregados (Realizados/Cobrados)
                 'monto_entregado': queryset.filter(estado='Entregado').aggregate(Sum('costo_estimado'))['costo_estimado__sum'] or 0,
                 'transacciones_entregado': queryset.filter(estado='Entregado').count(),
+                'costo_repuesto_entregado': queryset.filter(estado='Entregado').aggregate(Sum('costo_repuesto'))['costo_repuesto__sum'] or 0,
+                'utilidad_entregado': (
+                    (queryset.filter(estado='Entregado').aggregate(Sum('costo_estimado'))['costo_estimado__sum'] or 0)
+                    - (queryset.filter(estado='Entregado').aggregate(Sum('costo_repuesto'))['costo_repuesto__sum'] or 0)
+                ),
+                'utilidad_proyectada': (
+                    (queryset.exclude(estado='Anulado').aggregate(Sum('costo_estimado'))['costo_estimado__sum'] or 0)
+                    - (queryset.exclude(estado='Anulado').aggregate(Sum('costo_repuesto'))['costo_repuesto__sum'] or 0)
+                ),
                 
                 # 2. Para Retirar (Listos para entrega)
                 'monto_para_retirar': queryset.filter(estado='Para Retirar').aggregate(Sum('costo_estimado'))['costo_estimado__sum'] or 0,
@@ -570,59 +610,126 @@ class ReporteServiciosDashboardView(ReporteBaseView):
                 # 3. En Proceso (En Taller)
                 'monto_en_reparacion': queryset.filter(estado='En Reparación').aggregate(Sum('costo_estimado'))['costo_estimado__sum'] or 0,
                 'transacciones_en_reparacion': queryset.filter(estado='En Reparación').count()
-            }
+            },
+            'detalle_servicios': detalle_servicios,
         })
 
 class ReporteServiciosPDFView(ReporteBaseView):
     def get(self, request):
         fecha_desde, fecha_hasta = self.get_fechas_filtro(request)
         sucursal_id = self.get_sucursal_filtro(request)
-        
+        nombre_sucursal = self.get_nombre_sucursal(sucursal_id)
+
         queryset = ServicioTecnico.objects.filter(
             fecha_inicio__range=(fecha_desde, fecha_hasta)
-        ).select_related('id_cliente', 'id_tecnico_asignado').order_by('-fecha_inicio')
-        
+        ).select_related('id_cliente', 'id_tecnico_asignado').prefetch_related('insumos').order_by('-fecha_inicio')
+
         if sucursal_id:
             queryset = queryset.filter(id_sucursal_id=sucursal_id)
 
         buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=letter)
+        doc = SimpleDocTemplate(
+            buffer,
+            pagesize=landscape(letter),
+            leftMargin=24,
+            rightMargin=24,
+            topMargin=28,
+            bottomMargin=28,
+        )
         elements = []
         styles = getSampleStyleSheet()
-        
+        cell_style = ParagraphStyle(
+            'PdfCell',
+            parent=styles['Normal'],
+            fontSize=7,
+            leading=8.5,
+        )
+        cell_anulado_style = ParagraphStyle(
+            'PdfCellAnulado',
+            parent=cell_style,
+            textColor=colors.HexColor('#991b1b'),
+            fontName='Helvetica-Bold',
+        )
+
         elements.append(Paragraph("Reporte de Servicios Técnicos", styles['Title']))
-        elements.append(Paragraph(f"Periodo: {fecha_desde.strftime('%d/%m/%Y')} - {fecha_hasta.strftime('%d/%m/%Y')}", styles['Normal']))
-        elements.append(Spacer(1, 20))
-        
-        data_tabla = [['#', 'Recepción', 'Entrega', 'Ticket', 'Cliente', 'Dispositivo', 'Estado', 'Tec. asignado', 'Costo']]
-        total_estimado = 0
-        
+        elements.append(
+            Paragraph(
+                f"<b>Sucursal:</b> {nombre_sucursal} &nbsp;|&nbsp; <b>Período:</b> {timezone.localtime(fecha_desde).strftime('%d/%m/%Y')} - {timezone.localtime(fecha_hasta).strftime('%d/%m/%Y')}",
+                styles['Normal'],
+            )
+        )
+        elements.append(Spacer(1, 14))
+
+        data_tabla = [[
+            '#', 'Recepción', 'Entrega', 'Ticket', 'Cliente', 'Dispositivo',
+            'Insumos / Repuestos', 'Estado', 'Téc. asignado', 'Repuesto', 'Cobro', 'Utilidad'
+        ]]
+        total_estimado = 0.0
+        total_repuesto = 0.0
+        total_utilidad = 0.0
+        anuladas_rows = []
+
         for idx, s in enumerate(queryset, start=1):
-            if s.estado != 'Anulado':
-                total_estimado += s.costo_estimado
-            
+            es_anulado = s.estado == 'Anulado'
+            cobro_val = float(s.costo_estimado or 0)
+            rep_val = float(s.costo_repuesto or 0)
+            util_val = cobro_val - rep_val
+            if es_anulado:
+                anuladas_rows.append(idx)
+            else:
+                total_estimado += cobro_val
+                total_repuesto += rep_val
+                total_utilidad += util_val
+
+            insumos_list = list(s.insumos.all())
+            if insumos_list:
+                insumos_html = '<br/>'.join(
+                    f"• {ins.nombre} (Bs {float(ins.costo or 0):.2f})"
+                    for ins in insumos_list
+                )
+            else:
+                insumos_html = '-'
+
             row = [
                 idx,
                 timezone.localtime(s.fecha_inicio).strftime('%d/%m/%Y'),
                 timezone.localtime(s.fecha_entrega).strftime('%d/%m/%Y') if s.fecha_entrega else '-',
                 s.numero_servicio,
-                s.id_cliente.nombre_apellido if s.id_cliente else '-',
-                f"{s.marca_dispositivo} {s.modelo_dispositivo}",
+                (s.id_cliente.nombre_apellido[:18] if s.id_cliente else '-'),
+                f"{s.marca_dispositivo} {s.modelo_dispositivo}"[:20],
+                Paragraph(insumos_html, cell_anulado_style if es_anulado else cell_style),
                 s.estado,
-                s.id_tecnico_asignado.nombre_apellido if s.id_tecnico_asignado else '-',
-                f"{s.costo_estimado:.2f}"
+                (s.id_tecnico_asignado.nombre_apellido[:15] if s.id_tecnico_asignado else '-'),
+                f"{rep_val:.2f}",
+                f"{cobro_val:.2f}",
+                f"{util_val:.2f}",
             ]
             data_tabla.append(row)
-            
-        data_tabla.append(['', '', '', '', '', '', '', 'TOTAL:', f"{total_estimado:.2f}"])
-            
-        t = Table(data_tabla)
-        t.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.blue),
+
+        total_row_idx = len(data_tabla)
+        data_tabla.append(['', '', '', '', '', '', '', '', 'TOTAL (ACTIVOS):', f"{total_repuesto:.2f}", f"{total_estimado:.2f}", f"{total_utilidad:.2f}"])
+
+        table_style_cmds = [
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0369a1')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black),
-            ('FONTSIZE', (0, 0), (-1, -1), 8),
-        ]))
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (9, 1), (11, -1), 'RIGHT'),
+            ('BACKGROUND', (0, total_row_idx), (-1, total_row_idx), colors.HexColor('#e2e8f0')),
+            ('FONTNAME', (0, total_row_idx), (-1, total_row_idx), 'Helvetica-Bold'),
+        ]
+        for r_idx in anuladas_rows:
+            table_style_cmds.extend([
+                ('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#fee2e2')),
+                ('TEXTCOLOR', (0, r_idx), (-1, r_idx), colors.HexColor('#991b1b')),
+                ('FONTNAME', (0, r_idx), (-1, r_idx), 'Helvetica-Bold'),
+            ])
+
+        col_widths = [22, 52, 52, 62, 78, 80, 148, 58, 62, 43, 43, 44]
+        t = Table(data_tabla, colWidths=col_widths, repeatRows=1)
+        t.setStyle(TableStyle(table_style_cmds))
         elements.append(t)
         
         doc.build(elements)
@@ -637,7 +744,7 @@ class ReporteServiciosExcelView(ReporteBaseView):
 
         queryset = ServicioTecnico.objects.filter(
             fecha_inicio__range=(fecha_desde, fecha_hasta)
-        ).select_related('id_cliente', 'id_sucursal', 'id_tecnico_asignado').order_by('-fecha_inicio')
+        ).select_related('id_cliente', 'id_sucursal', 'id_tecnico_asignado').prefetch_related('insumos').order_by('-fecha_inicio')
 
         if sucursal_id:
             queryset = queryset.filter(id_sucursal_id=sucursal_id)
@@ -649,21 +756,29 @@ class ReporteServiciosExcelView(ReporteBaseView):
         styles = get_excel_styles()
         fill_hdr = PatternFill(start_color='0369A1', end_color='0369A1', fill_type='solid')
         periodo_str = f"{timezone.localtime(fecha_desde).strftime('%d/%m/%Y')} - {timezone.localtime(fecha_hasta).strftime('%d/%m/%Y')}"
-        apply_excel_banner(ws, 12, 'MULTICENTRO MATIAS — REPORTE DE SERVICIOS TÉCNICOS', nombre_sucursal, periodo_str, styles)
+        apply_excel_banner(ws, 15, 'MULTICENTRO MATIAS — REPORTE DE SERVICIOS TÉCNICOS', nombre_sucursal, periodo_str, styles)
 
         monto_entregado = 0.0
         monto_retirar = 0.0
         monto_reparacion = 0.0
         total_adelantos = 0.0
         total_costos = 0.0
+        total_repuestos = 0.0
+        total_utilidad = 0.0
+        repuesto_entregado = 0.0
+        utilidad_entregado = 0.0
 
         rows_buffer = []
         for idx, s in enumerate(queryset, start=1):
             costo_val = float(s.costo_estimado or 0)
+            repuesto_val = float(s.costo_repuesto or 0)
+            utilidad_val = costo_val - repuesto_val
             adelanto_val = float(s.adelanto or 0)
 
             if s.estado == 'Entregado':
                 monto_entregado += costo_val
+                repuesto_entregado += repuesto_val
+                utilidad_entregado += utilidad_val
             elif s.estado == 'Para Retirar':
                 monto_retirar += costo_val
             elif s.estado == 'En Reparación':
@@ -672,6 +787,13 @@ class ReporteServiciosExcelView(ReporteBaseView):
             if s.estado != 'Anulado':
                 total_adelantos += adelanto_val
                 total_costos += costo_val
+                total_repuestos += repuesto_val
+                total_utilidad += utilidad_val
+
+            insumos_detalle = '\n'.join(
+                f"• {ins.nombre} (Bs {float(ins.costo or 0):.2f})"
+                for ins in s.insumos.all()
+            ) or '-'
 
             rows_buffer.append([
                 idx,
@@ -682,10 +804,13 @@ class ReporteServiciosExcelView(ReporteBaseView):
                 s.id_cliente.nombre_apellido if s.id_cliente else '-',
                 f"{s.marca_dispositivo} {s.modelo_dispositivo}".strip(),
                 s.descripcion_problema,
+                insumos_detalle,
                 s.estado,
                 s.id_tecnico_asignado.nombre_apellido if s.id_tecnico_asignado else 'Sin asignar',
                 adelanto_val,
+                repuesto_val,
                 costo_val,
+                utilidad_val,
             ])
 
         # Resumen de Servicios
@@ -696,8 +821,9 @@ class ReporteServiciosExcelView(ReporteBaseView):
         ws.row_dimensions[4].height = 22
 
         summary_rows = [
-            ('Entregados', monto_entregado, 'Para Retirar', monto_retirar, 'En Reparación', monto_reparacion),
-            ('Adelantos Recibidos', total_adelantos, 'Costo Activo Total', total_costos, 'Total Órdenes', len(rows_buffer)),
+            ('Entregados', monto_entregado, 'Repuestos (Entreg.)', repuesto_entregado, 'Utilidad (Entreg.)', utilidad_entregado),
+            ('Para Retirar', monto_retirar, 'En Reparación', monto_reparacion, 'Adelantos Activos', total_adelantos),
+            ('Cobro Activo Total', total_costos, 'Utilidad Activa Total', total_utilidad, 'Total Órdenes', len(rows_buffer)),
         ]
         for r_idx, row_vals in enumerate(summary_rows, start=5):
             for c_idx, val in enumerate(row_vals, start=1):
@@ -707,13 +833,13 @@ class ReporteServiciosExcelView(ReporteBaseView):
                     cell.font = styles['font_bold']
                     cell.fill = styles['fill_meta']
                 else:
-                    cell.font = styles['font_bold'] if r_idx == 5 and c_idx == 2 else styles['font_regular']
-                    if not (r_idx == 6 and c_idx == 6):
+                    cell.font = styles['font_bold'] if (r_idx in (5, 7) and c_idx in (2, 4, 6)) else styles['font_regular']
+                    if not (r_idx == 7 and c_idx == 6):
                         cell.number_format = EXCEL_CURRENCY_FMT
 
         # Tabla principal
-        start_row = 8
-        headers = ['#', 'Nro Servicio', 'Fecha Recepción', 'Fecha Entrega', 'Sucursal', 'Cliente', 'Dispositivo', 'Problema', 'Estado', 'Téc. Asignado', 'Adelanto', 'Costo']
+        start_row = 9
+        headers = ['#', 'Nro Servicio', 'Fecha Recepción', 'Fecha Entrega', 'Sucursal', 'Cliente', 'Dispositivo', 'Problema', 'Insumos / Repuestos', 'Estado', 'Téc. Asignado', 'Adelanto', 'Costo Repuesto', 'Monto a Cobrar', 'Utilidad']
         ws.row_dimensions[start_row].height = 22
         for c_idx, h in enumerate(headers, start=1):
             cell = ws.cell(row=start_row, column=c_idx, value=h)
@@ -722,30 +848,40 @@ class ReporteServiciosExcelView(ReporteBaseView):
             cell.alignment = Alignment(horizontal='center', vertical='center')
             cell.border = styles['border']
 
+        fill_anulado = PatternFill(start_color='FEE2E2', end_color='FEE2E2', fill_type='solid')
+        font_anulado = Font(name='Calibri', size=10, bold=True, color='991B1B')
+
         curr_row = start_row + 1
         for idx, row_data in enumerate(rows_buffer):
+            es_anulado = row_data[9] == 'Anulado'
             for c_idx, val in enumerate(row_data, start=1):
                 cell = ws.cell(row=curr_row, column=c_idx, value=val)
-                cell.font = styles['font_regular']
                 cell.border = styles['border']
-                if idx % 2 == 1:
-                    cell.fill = styles['fill_zebra']
-                if c_idx in (11, 12):
+                if es_anulado:
+                    cell.fill = fill_anulado
+                    cell.font = font_anulado
+                else:
+                    cell.font = styles['font_regular']
+                    if idx % 2 == 1:
+                        cell.fill = styles['fill_zebra']
+                if c_idx == 9:
+                    cell.alignment = Alignment(vertical='center', wrap_text=True)
+                if c_idx in (12, 13, 14, 15):
                     cell.number_format = EXCEL_CURRENCY_FMT
                     cell.alignment = Alignment(horizontal='right', vertical='center')
             curr_row += 1
 
         # Fila Totales
         ws.cell(row=curr_row, column=1, value='TOTALES (ACTIVOS)').font = styles['font_bold']
-        for c_idx in range(1, 13):
+        for c_idx in range(1, 16):
             ws.cell(row=curr_row, column=c_idx).fill = styles['fill_total']
             ws.cell(row=curr_row, column=c_idx).border = styles['border']
-        for col_i, val in ((11, total_adelantos), (12, total_costos)):
+        for col_i, val in ((12, total_adelantos), (13, total_repuestos), (14, total_costos), (15, total_utilidad)):
             t_cell = ws.cell(row=curr_row, column=col_i, value=val)
             t_cell.font = styles['font_bold']
             t_cell.number_format = EXCEL_CURRENCY_FMT
 
-        auto_fit_excel_columns(ws, 2, curr_row, 12)
+        auto_fit_excel_columns(ws, 2, curr_row, 15)
 
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename=servicios_{timezone.localdate().strftime("%Y%m%d")}.xlsx'

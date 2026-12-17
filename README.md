@@ -20,8 +20,8 @@ Sistema completo de gestión empresarial multi-sucursal para control de producto
   3. **Técnico** (servicios técnicos y clientes)
   4. **Cajero** (ventas, servicios técnicos, productos y clientes)
   5. **Técnico y Cajero** (operación combinada)
-- **Modal de Perfil y Ajustes** accesible desde el Header (actualización de datos personales, contraseña y configuración de sucursal).
-- **Tema Claro / Oscuro** persistente en toda la interfaz estilo AdminLTE.
+- **Modal de Perfil y Ajustes** accesible desde el Header con ícono de engranaje (actualización de datos personales, contraseña y configuración de sucursal).
+- **Tema Claro por defecto** (con soporte Claro / Oscuro persistente) en toda la interfaz estilo AdminLTE.
 
 ### 📊 Dashboard
 - Tarjetas KPI en tiempo real (ventas, servicios técnicos, ingresos y actividad).
@@ -46,8 +46,10 @@ Sistema completo de gestión empresarial multi-sucursal para control de producto
 - Registro de órdenes en formulario de **4 pasos** con hasta **3 fotografías** (archivo o cámara).
 - Estados: `En Reparación`, `Para Retirar`, `Entregado` y `Anulado`.
 - Pagos en **Efectivo**, **QR** o **Pago Mixto**, con soporte de adelantos y saldo pendiente.
+- **Múltiples insumos / repuestos y utilidad**: registro de 1 o varios insumos con nombre y costo interno por orden, cálculo automático del total de insumos y **utilidad estimada** (no impresos en la boleta del cliente).
 - Filtro `Todos` / `Mis Servicios` según rol, búsqueda server-side y numeración automática (`ST-YYYY-XXXXX`).
-- **Boletas imprimibles** en formatos **80mm**, **A4** y **21.5×9 cm** (`/boleta-servicio/:id`).
+- **Boletas imprimibles** en formato **Panorámica 21.5×9 cm** por defecto (`/boleta-servicio/:id`).
+- **Reportes de Servicios Técnicos** (Web, PDF horizontal y Excel): KPIs, gráficos, tabla detallada con desglose de insumos y utilidad, y resaltado en rojo de servicios `Anulado` excluidos de los totales activos.
 
 ### 🏷️ Categorías, 👥 Clientes, 🏢 Sucursales y 👤 Usuarios y Roles
 - **Categorías de Productos** (`/categorias-productos`) y **Categorías de Servicios** (`/categorias-servicios`) independientes con búsqueda server-side y soft delete.

@@ -177,6 +177,9 @@ export function ServiciosTable({
                   </td>
                   <td className={`px-4 py-3 text-right font-bold text-slate-900 dark:text-slate-100 ${strike}`}>
                     <div>{formatCurrency(srv.costo_estimado || 0)}</div>
+                    <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      Util: {formatCurrency(srv.utilidad ?? Number(srv.costo_estimado || 0) - Number(srv.costo_repuesto || 0))}
+                    </div>
                     <div className="mt-0.5">
                       <TipoPagoServicioBadge tipoPago={srv.tipo_pago} />
                     </div>

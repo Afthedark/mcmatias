@@ -8,6 +8,12 @@ export type TipoPagoServicio = 'Efectivo' | 'QR' | 'Mixto';
 export type VistaServicios = 'todos' | 'mios';
 export type FormatoBoletaServicio = 'ticket' | 'a4' | 'panoramica';
 
+export interface InsumoServicio {
+  id_insumo?: number;
+  nombre: string;
+  costo: string | number;
+}
+
 export interface ServicioTecnico {
   id_servicio: number;
   numero_servicio: string;
@@ -27,6 +33,9 @@ export interface ServicioTecnico {
   modelo_dispositivo: string | null;
   descripcion_problema: string | null;
   costo_estimado: string | number | null;
+  costo_repuesto?: string | number | null;
+  utilidad?: string | number | null;
+  insumos?: InsumoServicio[];
   adelanto: string | number | null;
   saldo: string | number | null;
   tipo_pago: TipoPagoServicio | string;

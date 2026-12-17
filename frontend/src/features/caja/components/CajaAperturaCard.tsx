@@ -29,7 +29,7 @@ interface CajaAperturaCardProps {
   isSuperAdmin: boolean;
   sucursales: Sucursal[];
   selectedSucursalId: string;
-  onChangeSucursalId: (id: string) => void;
+  onSelectSucursal: (sucursalId: string) => void;
   estadoActual: CajaEstadoActual;
   loadingEstado: boolean;
   submitting: boolean;
@@ -49,7 +49,7 @@ export function CajaAperturaCard({
   isSuperAdmin,
   sucursales,
   selectedSucursalId,
-  onChangeSucursalId,
+  onSelectSucursal,
   estadoActual,
   loadingEstado,
   submitting,
@@ -132,20 +132,34 @@ export function CajaAperturaCard({
           </div>
         </div>
 
-        {isSuperAdmin && sucursales.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Store className="h-4 w-4 text-slate-400" />
+        {isSuperAdmin && sucursales.length > 0 ? (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800">
+            <Store className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             <select
               value={selectedSucursalId}
-              onChange={(e) => onChangeSucursalId(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              onChange={(e) => onSelectSucursal(e.target.value)}
+              aria-label="Seleccionar sucursal"
+              className="bg-transparent text-sm font-medium text-slate-800 outline-none dark:text-slate-100"
             >
-              {sucursales.map((suc) => (
-                <option key={suc.id_sucursal} value={suc.id_sucursal}>
-                  {suc.nombre}
+              {sucursales.map((s) => (
+                <option
+                  key={s.id_sucursal}
+                  value={String(s.id_sucursal)}
+                  className="bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  {s.nombre}
                 </option>
               ))}
             </select>
+          </div>
+        ) : (
+          <div
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            title="Sucursal bloqueada según asignación del usuario"
+          >
+            <Lock className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <Store className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <span>{user?.nombre_sucursal || 'Sucursal Asignada'}</span>
           </div>
         )}
       </div>
