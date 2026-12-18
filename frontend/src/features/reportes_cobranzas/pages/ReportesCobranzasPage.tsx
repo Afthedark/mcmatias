@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import { Banknote, Store } from 'lucide-react';
-import { RegistrarEgresoModal } from '@/features/caja/components/RegistrarEgresoModal';
 import { CobranzasCharts } from '@/features/reportes_cobranzas/components/CobranzasCharts';
 import { CobranzasFiltros } from '@/features/reportes_cobranzas/components/CobranzasFiltros';
 import { CobranzasKpis } from '@/features/reportes_cobranzas/components/CobranzasKpis';
@@ -11,7 +9,6 @@ import { Loader } from '@/shared/components/Loader';
 export function ReportesCobranzasPage() {
   const {
     canFilterSucursal,
-    canRegistrarEgreso,
     sucursales,
     filters,
     quickRange,
@@ -24,8 +21,6 @@ export function ReportesCobranzasPage() {
     downloadReport,
     anularEgreso,
   } = useReporteCobranzas();
-
-  const [egresoModalOpen, setEgresoModalOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -55,7 +50,6 @@ export function ReportesCobranzasPage() {
         filters={filters}
         quickRange={quickRange}
         canFilterSucursal={canFilterSucursal}
-        canRegistrarEgreso={canRegistrarEgreso}
         sucursales={sucursales}
         loading={loading}
         downloadingFormat={downloadingFormat}
@@ -63,7 +57,6 @@ export function ReportesCobranzasPage() {
         onUpdateFilter={updateFilter}
         onRefresh={refresh}
         onDownload={(fmt) => void downloadReport(fmt)}
-        onOpenEgresoModal={() => setEgresoModalOpen(true)}
       />
 
       {loading || !data ? (
@@ -79,17 +72,6 @@ export function ReportesCobranzasPage() {
           />
         </div>
       )}
-
-      <RegistrarEgresoModal
-        isOpen={egresoModalOpen}
-        idSucursal={
-          canFilterSucursal && filters.sucursalId
-            ? Number(filters.sucursalId)
-            : undefined
-        }
-        onClose={() => setEgresoModalOpen(false)}
-        onSaved={refresh}
-      />
     </div>
   );
 }

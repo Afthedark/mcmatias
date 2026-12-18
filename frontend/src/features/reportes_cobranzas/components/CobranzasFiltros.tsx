@@ -1,5 +1,4 @@
 import {
-  ArrowUpRight,
   FileSpreadsheet,
   FileText,
   Filter,
@@ -16,7 +15,6 @@ interface CobranzasFiltrosProps {
   filters: CobranzasFilters;
   quickRange: CobranzasQuickRange | null;
   canFilterSucursal: boolean;
-  canRegistrarEgreso: boolean;
   sucursales: Sucursal[];
   loading: boolean;
   downloadingFormat: ReportExportFormat | null;
@@ -27,14 +25,12 @@ interface CobranzasFiltrosProps {
   ) => void;
   onRefresh: () => void;
   onDownload: (format: ReportExportFormat) => void;
-  onOpenEgresoModal: () => void;
 }
 
 export function CobranzasFiltros({
   filters,
   quickRange,
   canFilterSucursal,
-  canRegistrarEgreso,
   sucursales,
   loading,
   downloadingFormat,
@@ -42,7 +38,6 @@ export function CobranzasFiltros({
   onUpdateFilter,
   onRefresh,
   onDownload,
-  onOpenEgresoModal,
 }: CobranzasFiltrosProps) {
   return (
     <div className="space-y-4">
@@ -160,22 +155,8 @@ export function CobranzasFiltros({
       </div>
 
       {/* Actions bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          {canRegistrarEgreso && (
-            <button
-              type="button"
-              onClick={onOpenEgresoModal}
-              className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700"
-            >
-              <ArrowUpRight className="h-4 w-4" />
-              Registrar Egreso de Caja
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <button
             type="button"
             disabled={downloadingFormat !== null}
             onClick={() => onDownload('pdf')}
@@ -192,11 +173,10 @@ export function CobranzasFiltros({
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {downloadingFormat === 'excel'
-              ? 'Generando Excel...'
-              : 'Exportar Excel'}
-          </button>
-        </div>
+          {downloadingFormat === 'excel'
+            ? 'Generando Excel...'
+            : 'Exportar Excel'}
+        </button>
       </div>
     </div>
   );
