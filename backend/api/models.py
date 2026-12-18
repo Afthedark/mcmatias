@@ -511,6 +511,8 @@ class CajaInicio(models.Model):
     servicios_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     egresos_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     egresos_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    ingresos_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    ingresos_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     monto_esperado = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     diferencia = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
@@ -569,6 +571,51 @@ class EgresoCaja(models.Model):
 
     def __str__(self):
         return f"Egreso #{self.id_egreso} - {self.concepto} (Bs {self.monto})"
+
+
+class IngresoCaja(models.Model):
+    CATEGORIA_CHOICES = [
+        ('Devolución de Vuelto', 'Devolución de Vuelto'),
+        ('Cambio / Sencillo', 'Cambio / Sencillo'),
+        ('Reposición de Fondos', 'Reposición de Fondos'),
+        ('Otros', 'Otros'),
+    ]
+    METODO_CHOICES = [
+        ('Efectivo', 'Efectivo'),
+        ('QR', 'QR'),
+    ]
+    ESTADO_CHOICES = [
+        ('Activo', 'Activo'),
+        ('Anulado', 'Anulado'),
+    ]
+
+    id_ingreso = models.AutoField(primary_key=True)
+    id_caja = models.ForeignKey(
+        CajaInicio,
+        on_delete=models.RESTRICT,
+        db_column='id_caja',
+        related_name='ingresos',
+    )
+    id_sucursal = models.ForeignKey(Sucursal, on_delete=models.RESTRICT, db_column='id_sucursal')
+    id_usuario = models.ForeignKey(Usuario, on_delete=models.RESTRICT, db_column='id_usuario')
+    fecha_ingreso = models.DateTimeField(auto_now_add=True)
+    concepto = models.CharField(max_length=150)
+    categoria = models.CharField(max_length=40, choices=CATEGORIA_CHOICES, default='Cambio / Sencillo')
+    monto = models.DecimalField(max_digits=10, decimal_places=2)
+    metodo_pago = models.CharField(max_length=20, choices=METODO_CHOICES, default='Efectivo')
+    numero_comprobante = models.CharField(max_length=50, blank=True, null=True)
+    nota = models.TextField()
+    estado = models.CharField(max_length=15, choices=ESTADO_CHOICES, default='Activo')
+    motivo_anulacion = models.TextField(blank=True, null=True)
+    fecha_anulacion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'ingresos_caja'
+        managed = True
+        ordering = ['-fecha_ingreso']
+
+    def __str__(self):
+        return f"Ingreso #{self.id_ingreso} - {self.concepto} (Bs {self.monto})"
 
 
 class MovimientoInventario(models.Model):

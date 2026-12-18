@@ -4,7 +4,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from .views import (
     RolViewSet, SucursalViewSet, AlmacenViewSet, CategoriaViewSet, 
     UsuarioViewSet, ClienteViewSet, ProductoViewSet, InventarioViewSet, 
-    VentaViewSet, DetalleVentaViewSet, ServicioTecnicoViewSet, UserProfileView, CajaInicioViewSet, EgresoCajaViewSet, MovimientoInventarioViewSet
+    VentaViewSet, DetalleVentaViewSet, ServicioTecnicoViewSet, UserProfileView, CajaInicioViewSet, EgresoCajaViewSet, IngresoCajaViewSet, MovimientoInventarioViewSet
 )
 from .views_reports import (
     ReporteVentasDashboardView, ReporteVentasPDFView, ReporteVentasExcelView,
@@ -28,6 +28,7 @@ router.register(r'detalle_ventas', DetalleVentaViewSet)
 router.register(r'servicios_tecnicos', ServicioTecnicoViewSet)
 router.register(r'caja_inicio', CajaInicioViewSet)
 router.register(r'egresos_caja', EgresoCajaViewSet)
+router.register(r'ingresos_caja', IngresoCajaViewSet)
 router.register(r'movimientos_inventario', MovimientoInventarioViewSet)
 
 

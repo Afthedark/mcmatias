@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  ArrowDownLeft,
   ArrowUpRight,
   Calculator,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { RegistrarEgresoModal } from '@/features/caja/components/RegistrarEgresoModal';
+import { RegistrarIngresoModal } from '@/features/caja/components/RegistrarIngresoModal';
 import type { UserProfile } from '@/features/auth/types/auth.types';
 import type {
   CajaEstadoActual,
@@ -62,6 +64,7 @@ export function CajaAperturaCard({
   const [montoCierre, setMontoCierre] = useState('');
   const [obsCierre, setObsCierre] = useState('');
   const [egresoModalOpen, setEgresoModalOpen] = useState(false);
+  const [ingresoModalOpen, setIngresoModalOpen] = useState(false);
 
   const handleAbrir = async (e: FormEvent) => {
     e.preventDefault();
@@ -178,8 +181,17 @@ export function CajaAperturaCard({
                   <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                     Órdenes en caja: {resumen.cantidad_ventas} ventas •{' '}
                     {resumen.cantidad_servicios} servicios •{' '}
+                    {resumen.cantidad_ingresos ?? 0} ingresos •{' '}
                     {resumen.cantidad_egresos} egresos
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setIngresoModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+                  >
+                    <ArrowDownLeft className="h-3.5 w-3.5" />
+                    Registrar Ingreso
+                  </button>
                   <button
                     type="button"
                     onClick={() => setEgresoModalOpen(true)}
@@ -256,6 +268,12 @@ export function CajaAperturaCard({
                     <span>Servicios Técnicos en Efectivo</span>
                     <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                       + {formatCurrency(resumen.servicios_efectivo)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                    <span>Ingresos Manuales (Cambio / Vueltos)</span>
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      + {formatCurrency(resumen.ingresos_efectivo ?? 0)}
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-600 dark:text-slate-300">
@@ -462,6 +480,16 @@ export function CajaAperturaCard({
             : undefined
         }
         onClose={() => setEgresoModalOpen(false)}
+        onSaved={onEgresoCreated}
+      />
+      <RegistrarIngresoModal
+        isOpen={ingresoModalOpen}
+        idSucursal={
+          isSuperAdmin && selectedSucursalId
+            ? Number(selectedSucursalId)
+            : undefined
+        }
+        onClose={() => setIngresoModalOpen(false)}
         onSaved={onEgresoCreated}
       />
     </div>

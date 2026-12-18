@@ -43,7 +43,7 @@ frontend/src/
     ├── productos/                  # Productos e Inventario unificado (stock ilimitado, fotos/cámara)
     ├── almacenes/                  # CRUD de Almacenes por sucursal
     ├── categorias/                 # Categorías de Productos y Categorías de Servicios
-    ├── caja/                       # Caja Inicio (sucursal bloqueada p/ roles, selector p/ Super Admin), Arqueo y Egresos
+    ├── caja/                       # Caja Inicio (sucursal bloqueada p/ roles, selector p/ Super Admin), Arqueo, Ingresos y Egresos
     ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas panorámicas
     ├── servicios_tecnicos/         # Flujo secuencial (libre p/ Super Admin), bloqueo de cobro, insumos múltiples y boletas
     ├── clientes/                   # CRUD con búsqueda server-side y soft delete
@@ -66,7 +66,7 @@ frontend/src/
 | `/productos` | Productos e Inventario (unificado; `/inventario` redirige aquí) | ✅ Implementado |
 | `/almacenes` | Almacenes por Sucursal | ✅ Implementado |
 | `/categorias-productos` | Categorías de Productos | ✅ Implementado |
-| `/caja-inicio` | Caja Inicio, Arqueo Físico y Egresos de Caja | ✅ Implementado |
+| `/caja-inicio` | Caja Inicio, Arqueo Físico, Ingresos y Egresos de Caja | ✅ Implementado |
 | `/ventas` | Ventas / Punto de Venta (POS) | ✅ Implementado |
 | `/boleta-ventas/:id` | Impresión de Boleta de Venta (Panorámica 21×9 cm por defecto) | ✅ Implementado |
 | `/servicios-tecnicos` | Servicios Técnicos | ✅ Implementado |

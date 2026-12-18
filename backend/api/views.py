@@ -13,14 +13,14 @@ from django.utils import timezone
 from .models import (
     Rol, Sucursal, Almacen, Categoria, Usuario, Cliente, Producto, 
     Inventario, Venta, DetalleVenta, ServicioTecnico, PagoServicio,
-    CajaInicio, EgresoCaja, MovimientoInventario
+    CajaInicio, EgresoCaja, IngresoCaja, MovimientoInventario
 )
 from .serializers import (
     RolSerializer, SucursalSerializer, AlmacenSerializer, CategoriaSerializer, 
     UsuarioSerializer, ClienteSerializer, ProductoSerializer, 
     InventarioSerializer, VentaSerializer, DetalleVentaSerializer, 
     ServicioTecnicoSerializer, UserProfileSerializer, CajaInicioSerializer, EgresoCajaSerializer,
-    MovimientoInventarioSerializer
+    IngresoCajaSerializer, MovimientoInventarioSerializer
 )
 
 
@@ -1321,9 +1321,18 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
             else:
                 egresos_efectivo += e.monto or Decimal('0')
 
+        ingresos_qs = IngresoCaja.objects.filter(id_caja=caja, estado='Activo')
+        ingresos_efectivo = Decimal('0')
+        ingresos_qr = Decimal('0')
+        for ing in ingresos_qs:
+            if ing.metodo_pago == 'QR':
+                ingresos_qr += ing.monto or Decimal('0')
+            else:
+                ingresos_efectivo += ing.monto or Decimal('0')
+
         monto_inicial = caja.monto_inicial or Decimal('0')
-        efectivo_esperado = monto_inicial + ventas_efectivo + servicios_efectivo - egresos_efectivo
-        total_qr = ventas_qr + servicios_qr - egresos_qr
+        efectivo_esperado = monto_inicial + ventas_efectivo + servicios_efectivo + ingresos_efectivo - egresos_efectivo
+        total_qr = ventas_qr + servicios_qr + ingresos_qr - egresos_qr
 
         return {
             'monto_inicial': float(monto_inicial),
@@ -1333,11 +1342,14 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
             'servicios_qr': float(servicios_qr),
             'egresos_efectivo': float(egresos_efectivo),
             'egresos_qr': float(egresos_qr),
+            'ingresos_efectivo': float(ingresos_efectivo),
+            'ingresos_qr': float(ingresos_qr),
             'efectivo_esperado': float(efectivo_esperado),
             'total_qr': float(total_qr),
             'cantidad_ventas': ventas_qs.count(),
             'cantidad_servicios': cantidad_servicios_caja,
             'cantidad_egresos': egresos_qs.count(),
+            'cantidad_ingresos': ingresos_qs.count(),
         }
 
     @action(detail=False, methods=['get'])
@@ -1415,6 +1427,8 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
         caja.servicios_qr = Decimal(str(resumen['servicios_qr']))
         caja.egresos_efectivo = Decimal(str(resumen['egresos_efectivo']))
         caja.egresos_qr = Decimal(str(resumen['egresos_qr']))
+        caja.ingresos_efectivo = Decimal(str(resumen['ingresos_efectivo']))
+        caja.ingresos_qr = Decimal(str(resumen['ingresos_qr']))
         caja.monto_esperado = esperado_dec
         caja.diferencia = diferencia_dec
         caja.estado = 'Cerrada'
@@ -1487,6 +1501,71 @@ class EgresoCajaViewSet(viewsets.ModelViewSet):
         egreso.fecha_anulacion = timezone.now()
         egreso.save()
         return Response(EgresoCajaSerializer(egreso).data)
+
+
+class IngresoCajaViewSet(viewsets.ModelViewSet):
+    queryset = IngresoCaja.objects.select_related('id_usuario', 'id_sucursal', 'id_caja').all().order_by('-fecha_ingreso')
+    serializer_class = IngresoCajaSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['concepto', 'nota', 'numero_comprobante', 'id_usuario__nombre_apellido']
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = IngresoCaja.objects.select_related('id_usuario', 'id_sucursal', 'id_caja').all().order_by('-fecha_ingreso')
+
+        if user.id_rol.numero_rol == 1:
+            id_sucursal = self.request.query_params.get('id_sucursal')
+            if id_sucursal:
+                qs = qs.filter(id_sucursal_id=id_sucursal)
+        else:
+            qs = qs.filter(id_sucursal=user.id_sucursal)
+
+        id_caja = self.request.query_params.get('id_caja')
+        if id_caja:
+            qs = qs.filter(id_caja_id=id_caja)
+
+        return qs
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.id_rol.numero_rol == 1:
+            sucursal = serializer.validated_data.get('id_sucursal') or user.id_sucursal
+        else:
+            sucursal = user.id_sucursal
+
+        if not sucursal:
+            raise serializers.ValidationError({'id_sucursal': 'El usuario no tiene sucursal asignada.'})
+
+        caja_abierta = CajaInicio.objects.filter(id_sucursal=sucursal, estado='Abierta').first()
+        if not caja_abierta:
+            raise serializers.ValidationError({
+                'detail': 'No hay una caja abierta en esta sucursal. Abre la caja en Caja Inicio antes de registrar ingresos.'
+            })
+
+        serializer.save(id_usuario=user, id_sucursal=sucursal, id_caja=caja_abierta)
+
+    @action(detail=True, methods=['patch'])
+    def anular(self, request, pk=None):
+        ingreso = self.get_object()
+        if ingreso.estado == 'Anulado':
+            return Response(
+                {'error': 'Este ingreso ya está anulado.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        motivo = request.data.get('motivo_anulacion', '').strip()
+        if not motivo:
+            return Response(
+                {'error': 'Debes indicar un motivo para anular el ingreso.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ingreso.estado = 'Anulado'
+        ingreso.motivo_anulacion = motivo
+        ingreso.fecha_anulacion = timezone.now()
+        ingreso.save()
+        return Response(IngresoCajaSerializer(ingreso).data)
 
 
 class MovimientoInventarioViewSet(viewsets.ReadOnlyModelViewSet):

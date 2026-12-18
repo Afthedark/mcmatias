@@ -6,7 +6,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import (
     Rol, Sucursal, Almacen, Categoria, Usuario, Cliente, Producto, 
     Inventario, Venta, DetalleVenta, ServicioTecnico, InsumoServicio, PagoServicio,
-    CajaInicio, EgresoCaja, MovimientoInventario
+    CajaInicio, EgresoCaja, IngresoCaja, MovimientoInventario
 )
 
 
@@ -104,6 +104,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'servicios_qr',
             'egresos_efectivo',
             'egresos_qr',
+            'ingresos_efectivo',
+            'ingresos_qr',
             'monto_esperado',
             'diferencia',
         ]
@@ -121,6 +123,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'servicios_qr',
             'egresos_efectivo',
             'egresos_qr',
+            'ingresos_efectivo',
+            'ingresos_qr',
             'monto_esperado',
             'diferencia',
         ]
@@ -179,6 +183,57 @@ class EgresoCajaSerializer(serializers.ModelSerializer):
     def validate_nota(self, value):
         if not value or not str(value).strip():
             raise serializers.ValidationError('La nota justificativa del egreso es obligatoria.')
+        return str(value).strip()
+
+
+class IngresoCajaSerializer(serializers.ModelSerializer):
+    nombre_usuario = serializers.CharField(source='id_usuario.nombre_apellido', read_only=True)
+    nombre_sucursal = serializers.CharField(source='id_sucursal.nombre', read_only=True)
+    id_sucursal = serializers.PrimaryKeyRelatedField(
+        queryset=Sucursal.objects.all(),
+        required=False,
+    )
+
+    class Meta:
+        model = IngresoCaja
+        fields = [
+            'id_ingreso',
+            'id_caja',
+            'id_sucursal',
+            'nombre_sucursal',
+            'id_usuario',
+            'nombre_usuario',
+            'fecha_ingreso',
+            'concepto',
+            'categoria',
+            'monto',
+            'metodo_pago',
+            'numero_comprobante',
+            'nota',
+            'estado',
+            'motivo_anulacion',
+            'fecha_anulacion',
+        ]
+        read_only_fields = [
+            'id_ingreso',
+            'id_caja',
+            'id_usuario',
+            'nombre_usuario',
+            'nombre_sucursal',
+            'fecha_ingreso',
+            'estado',
+            'motivo_anulacion',
+            'fecha_anulacion',
+        ]
+
+    def validate_monto(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('El monto del ingreso debe ser mayor a 0.')
+        return value
+
+    def validate_nota(self, value):
+        if not value or not str(value).strip():
+            raise serializers.ValidationError('La nota justificativa del ingreso es obligatoria.')
         return str(value).strip()
 
 
@@ -280,6 +335,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'servicios_qr',
             'egresos_efectivo',
             'egresos_qr',
+            'ingresos_efectivo',
+            'ingresos_qr',
             'monto_esperado',
             'diferencia',
         ]
@@ -297,6 +354,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'servicios_qr',
             'egresos_efectivo',
             'egresos_qr',
+            'ingresos_efectivo',
+            'ingresos_qr',
             'monto_esperado',
             'diferencia',
         ]
@@ -355,6 +414,57 @@ class EgresoCajaSerializer(serializers.ModelSerializer):
     def validate_nota(self, value):
         if not value or not str(value).strip():
             raise serializers.ValidationError('La nota justificativa del egreso es obligatoria.')
+        return str(value).strip()
+
+
+class IngresoCajaSerializer(serializers.ModelSerializer):
+    nombre_usuario = serializers.CharField(source='id_usuario.nombre_apellido', read_only=True)
+    nombre_sucursal = serializers.CharField(source='id_sucursal.nombre', read_only=True)
+    id_sucursal = serializers.PrimaryKeyRelatedField(
+        queryset=Sucursal.objects.all(),
+        required=False,
+    )
+
+    class Meta:
+        model = IngresoCaja
+        fields = [
+            'id_ingreso',
+            'id_caja',
+            'id_sucursal',
+            'nombre_sucursal',
+            'id_usuario',
+            'nombre_usuario',
+            'fecha_ingreso',
+            'concepto',
+            'categoria',
+            'monto',
+            'metodo_pago',
+            'numero_comprobante',
+            'nota',
+            'estado',
+            'motivo_anulacion',
+            'fecha_anulacion',
+        ]
+        read_only_fields = [
+            'id_ingreso',
+            'id_caja',
+            'id_usuario',
+            'nombre_usuario',
+            'nombre_sucursal',
+            'fecha_ingreso',
+            'estado',
+            'motivo_anulacion',
+            'fecha_anulacion',
+        ]
+
+    def validate_monto(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('El monto del ingreso debe ser mayor a 0.')
+        return value
+
+    def validate_nota(self, value):
+        if not value or not str(value).strip():
+            raise serializers.ValidationError('La nota justificativa del ingreso es obligatoria.')
         return str(value).strip()
 
 
@@ -775,6 +885,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'servicios_qr',
             'egresos_efectivo',
             'egresos_qr',
+            'ingresos_efectivo',
+            'ingresos_qr',
             'monto_esperado',
             'diferencia',
         ]
@@ -792,6 +904,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'servicios_qr',
             'egresos_efectivo',
             'egresos_qr',
+            'ingresos_efectivo',
+            'ingresos_qr',
             'monto_esperado',
             'diferencia',
         ]
@@ -850,6 +964,57 @@ class EgresoCajaSerializer(serializers.ModelSerializer):
     def validate_nota(self, value):
         if not value or not str(value).strip():
             raise serializers.ValidationError('La nota justificativa del egreso es obligatoria.')
+        return str(value).strip()
+
+
+class IngresoCajaSerializer(serializers.ModelSerializer):
+    nombre_usuario = serializers.CharField(source='id_usuario.nombre_apellido', read_only=True)
+    nombre_sucursal = serializers.CharField(source='id_sucursal.nombre', read_only=True)
+    id_sucursal = serializers.PrimaryKeyRelatedField(
+        queryset=Sucursal.objects.all(),
+        required=False,
+    )
+
+    class Meta:
+        model = IngresoCaja
+        fields = [
+            'id_ingreso',
+            'id_caja',
+            'id_sucursal',
+            'nombre_sucursal',
+            'id_usuario',
+            'nombre_usuario',
+            'fecha_ingreso',
+            'concepto',
+            'categoria',
+            'monto',
+            'metodo_pago',
+            'numero_comprobante',
+            'nota',
+            'estado',
+            'motivo_anulacion',
+            'fecha_anulacion',
+        ]
+        read_only_fields = [
+            'id_ingreso',
+            'id_caja',
+            'id_usuario',
+            'nombre_usuario',
+            'nombre_sucursal',
+            'fecha_ingreso',
+            'estado',
+            'motivo_anulacion',
+            'fecha_anulacion',
+        ]
+
+    def validate_monto(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('El monto del ingreso debe ser mayor a 0.')
+        return value
+
+    def validate_nota(self, value):
+        if not value or not str(value).strip():
+            raise serializers.ValidationError('La nota justificativa del ingreso es obligatoria.')
         return str(value).strip()
 
 

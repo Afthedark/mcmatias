@@ -121,6 +121,7 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 | `/api/almacenes/` | 🔒 Aislado | 🔍 `nombre`, `ubicacion`, `id_sucursal__nombre` | Almacenes por sucursal, `es_principal`, soft delete + `PATCH /reactivar/` |
 | `/api/caja_inicio/` | 🔒 Aislado | 🔍 `id_usuario__nombre_apellido`, `observaciones`, `id_sucursal__nombre` | Apertura de jornada, `GET /estado_actual/` (arqueo en vivo), `PATCH /{id}/cerrar/` |
 | `/api/egresos_caja/` | 🔒 Aislado | 🔍 `concepto`, `nota`, `numero_comprobante`, `id_usuario__nombre_apellido` | Salidas de dinero con nota obligatoria vinculadas a caja abierta, `PATCH /{id}/anular/` |
+| `/api/ingresos_caja/` | 🔒 Aislado | 🔍 `concepto`, `nota`, `numero_comprobante`, `id_usuario__nombre_apellido` | Ingresos manuales a caja (cambio, reposición y devolución de vueltos), `PATCH /{id}/anular/` |
 | `/api/movimientos_inventario/` | 🔒 Aislado | 🔍 `id_producto__nombre_producto`, `codigo_barras`, `motivo`, `referencia` | Kardex: `GET /resumen/`, `POST /registrar_ingreso/`, `POST /ajustar_inventario/`, `POST /transferir/` |
 | `/api/reportes/ventas/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación PDF/Excel estilizada |
 | `/api/reportes/servicios/{dashboard,pdf,excel}/` | Reporte | - | KPIs, gráficos y exportación PDF/Excel estilizada |
@@ -129,6 +130,8 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 
 ## ✨ Actualizaciones Recientes
 
+- **Ingresos de Caja (`0034`)**:
+  - Modelo `IngresoCaja` y endpoint `/api/ingresos_caja/` (`Devolución de Vuelto`, `Cambio / Sencillo`, `Reposición de Fondos`, `Otros`) vinculados a la caja abierta del día, con suma automática al arqueo (`ingresos_efectivo`, `ingresos_qr`) y visibilidad en **Cobranzas y Egresos**.
 - **Flujo Secuencial, Bloqueo de Cobro y Pagos por Fecha Exacta (`0033`)**:
   - Estado inicial `Recibido` en `ServicioTecnico`, validación de transiciones secuenciales (`PATCH /cambiar_estado/` y `perform_update`) y bloqueo de cobro en caja hasta que el servicio esté en `Para Retirar`. El **Super Administrador** (`numero_rol=1`) puede mover estados hacia adelante o atrás libremente.
   - Nuevo modelo `PagoServicio` (`Adelanto` / `Liquidación`) y endpoint `POST /api/servicios_tecnicos/{id}/cobrar_saldo/` para liquidar el saldo en caja abierto (`Efectivo`/`QR`/`Mixto`) y marcar `Entregado`.

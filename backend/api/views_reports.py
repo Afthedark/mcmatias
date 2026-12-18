@@ -19,7 +19,7 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 import io
 
-from .models import Venta, ServicioTecnico, PagoServicio, Sucursal, EgresoCaja, MovimientoInventario
+from .models import Venta, ServicioTecnico, PagoServicio, Sucursal, EgresoCaja, IngresoCaja, MovimientoInventario
 
 class ReporteBaseView(APIView):
     permission_classes = [IsAuthenticated]
@@ -1008,12 +1008,18 @@ class CobranzasBaseView(ReporteBaseView):
             .filter(fecha_egreso__range=(desde_dt, hasta_dt))
             .order_by('-fecha_egreso')
         )
+        ingresos_caja_qs = (
+            IngresoCaja.objects.select_related('id_usuario', 'id_sucursal')
+            .filter(estado='Activo', fecha_ingreso__range=(desde_dt, hasta_dt))
+            .order_by('-fecha_ingreso')
+        )
 
         if sucursal_id:
             ventas_qs = ventas_qs.filter(id_sucursal_id=sucursal_id)
             pagos_servicios_qs = pagos_servicios_qs.filter(id_sucursal_id=sucursal_id)
             servicios_legacy_qs = servicios_legacy_qs.filter(id_sucursal_id=sucursal_id)
             egresos_qs = egresos_qs.filter(id_sucursal_id=sucursal_id)
+            ingresos_caja_qs = ingresos_caja_qs.filter(id_sucursal_id=sucursal_id)
             nombre_sucursal = (
                 Sucursal.objects.filter(pk=sucursal_id)
                 .values_list('nombre', flat=True)
@@ -1106,6 +1112,33 @@ class CobranzasBaseView(ReporteBaseView):
                 'monto_efectivo': float(efec),
                 'monto_qr': float(qr),
                 'total': float(total),
+            })
+
+        for ing in ingresos_caja_qs:
+            monto_dec = ing.monto or Decimal('0')
+            if monto_dec <= 0:
+                continue
+            if ing.metodo_pago == 'QR':
+                efec = Decimal('0')
+                qr = monto_dec
+            else:
+                efec = monto_dec
+                qr = Decimal('0')
+            cobrado_efectivo += efec
+            cobrado_qr += qr
+            evolucion_ingresos[bucket_key(ing.fecha_ingreso)] += float(monto_dec)
+            movimientos_cobranzas.append({
+                'id': f"IC-{ing.id_ingreso}",
+                'tipo': f"Ingreso Caja ({ing.categoria})",
+                'documento': ing.numero_comprobante or f"ING-{ing.id_ingreso}",
+                'fecha': timezone.localtime(ing.fecha_ingreso).isoformat(),
+                'cliente': f"{ing.concepto} — {ing.nota}"[:70],
+                'usuario': ing.id_usuario.nombre_apellido if ing.id_usuario else '-',
+                'sucursal': ing.id_sucursal.nombre if ing.id_sucursal else '-',
+                'tipo_pago': ing.metodo_pago,
+                'monto_efectivo': float(efec),
+                'monto_qr': float(qr),
+                'total': float(monto_dec),
             })
 
         movimientos_cobranzas.sort(key=lambda item: item['fecha'], reverse=True)

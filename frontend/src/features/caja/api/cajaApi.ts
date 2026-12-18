@@ -6,6 +6,8 @@ import type {
   CajaListParams,
   EgresoCaja,
   EgresoCreatePayload,
+  IngresoCaja,
+  IngresoCreatePayload,
 } from '@/features/caja/types/caja.types';
 import { axiosClient } from '@/shared/api/axiosClient';
 import type { PaginatedResponse } from '@/shared/types/api.types';
@@ -79,6 +81,25 @@ export const cajaApi = {
   ): Promise<EgresoCaja> {
     const { data } = await axiosClient.patch<EgresoCaja>(
       `/egresos_caja/${idEgreso}/anular/`,
+      { motivo_anulacion },
+    );
+    return data;
+  },
+
+  async createIngreso(payload: IngresoCreatePayload): Promise<IngresoCaja> {
+    const { data } = await axiosClient.post<IngresoCaja>(
+      '/ingresos_caja/',
+      payload,
+    );
+    return data;
+  },
+
+  async anularIngreso(
+    idIngreso: number,
+    motivo_anulacion: string,
+  ): Promise<IngresoCaja> {
+    const { data } = await axiosClient.patch<IngresoCaja>(
+      `/ingresos_caja/${idIngreso}/anular/`,
       { motivo_anulacion },
     );
     return data;
