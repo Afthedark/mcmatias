@@ -44,12 +44,13 @@ Sistema completo de gestión empresarial multi-sucursal para control de producto
 
 ### 🔧 Servicios Técnicos
 - Registro de órdenes en formulario de **4 pasos** con hasta **3 fotografías** (archivo o cámara).
-- Estados: `En Reparación`, `Para Retirar`, `Entregado` y `Anulado`.
-- Pagos en **Efectivo**, **QR** o **Pago Mixto**, con soporte de adelantos y saldo pendiente.
+- **Flujo secuencial de estados**: `Recibido` → `En Reparación` → `Para Retirar` (terminado) → `Entregado` (y `Anulado`), con consulta de progreso en caja.
+- **Bloqueo de cobro y liquidación en caja**: el cobro del saldo pendiente se desbloquea únicamente cuando el técnico marca el servicio como `Para Retirar`, calculando automáticamente la diferencia (`costo_estimado - adelanto`) con pago en **Efectivo**, **QR** o **Mixto**.
+- **Trazabilidad de pagos por fecha exacta (`PagoServicio`)**: el adelanto se registra en la caja y reporte de cobranzas del día de recepción, y el saldo liquidado en el del día de cobro.
 - **Múltiples insumos / repuestos y utilidad**: registro de 1 o varios insumos con nombre y costo interno por orden, cálculo automático del total de insumos y **utilidad estimada** (no impresos en la boleta del cliente).
 - Filtro `Todos` / `Mis Servicios` según rol, búsqueda server-side y numeración automática (`ST-YYYY-XXXXX`).
 - **Boletas imprimibles** en formato **Panorámica 21.5×9 cm** por defecto (`/boleta-servicio/:id`).
-- **Reportes de Servicios Técnicos** (Web, PDF horizontal y Excel): KPIs, gráficos, tabla detallada con desglose de insumos y utilidad, y resaltado en rojo de servicios `Anulado` excluidos de los totales activos.
+- **Reportes de Servicios y Ventas** (Web, PDF y Excel): KPIs, gráficos, tabla detallada de insumos/utilidad y resaltado en rojo de órdenes/ventas anuladas excluidas de los totales activos.
 
 ### 🏷️ Categorías, 👥 Clientes, 🏢 Sucursales y 👤 Usuarios y Roles
 - **Categorías de Productos** (`/categorias-productos`) y **Categorías de Servicios** (`/categorias-servicios`) independientes con búsqueda server-side y soft delete.

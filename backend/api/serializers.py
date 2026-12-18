@@ -5,7 +5,8 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import (
     Rol, Sucursal, Almacen, Categoria, Usuario, Cliente, Producto, 
-    Inventario, Venta, DetalleVenta, ServicioTecnico, InsumoServicio, CajaInicio, EgresoCaja, MovimientoInventario
+    Inventario, Venta, DetalleVenta, ServicioTecnico, InsumoServicio, PagoServicio,
+    CajaInicio, EgresoCaja, MovimientoInventario
 )
 
 
@@ -578,6 +579,17 @@ class InsumoServicioSerializer(serializers.ModelSerializer):
         fields = ['id_insumo', 'nombre', 'costo']
 
 
+class PagoServicioSerializer(serializers.ModelSerializer):
+    nombre_usuario = serializers.CharField(source='id_usuario.nombre_apellido', read_only=True)
+
+    class Meta:
+        model = PagoServicio
+        fields = [
+            'id_pago', 'concepto', 'monto', 'tipo_pago',
+            'monto_efectivo', 'monto_qr', 'fecha_pago', 'estado', 'nombre_usuario',
+        ]
+
+
 class ServicioTecnicoSerializer(serializers.ModelSerializer):
     id_sucursal = serializers.PrimaryKeyRelatedField(
         queryset=Sucursal.objects.all(), required=False
@@ -593,6 +605,7 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
     nombre_categoria = serializers.CharField(source='id_categoria.nombre_categoria', read_only=True)
     nombre_tecnico_asignado = serializers.CharField(source='id_tecnico_asignado.nombre_apellido', read_only=True)
     insumos = InsumoServicioSerializer(many=True, read_only=True)
+    pagos = PagoServicioSerializer(many=True, read_only=True)
     insumos_json = serializers.CharField(write_only=True, required=False, allow_blank=True)
     utilidad = serializers.SerializerMethodField()
 
@@ -675,7 +688,7 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
             'id_categoria', 'nombre_categoria',
             'marca_dispositivo', 'modelo_dispositivo',
             'descripcion_problema', 'costo_estimado', 'costo_repuesto', 'utilidad',
-            'insumos', 'insumos_json', 'adelanto', 'saldo',
+            'insumos', 'insumos_json', 'pagos', 'adelanto', 'saldo',
             'tipo_pago', 'monto_efectivo', 'monto_qr',
             'estado', 'fecha_inicio', 'fecha_entrega',
             'id_tecnico_asignado', 'nombre_tecnico_asignado',
@@ -683,7 +696,7 @@ class ServicioTecnicoSerializer(serializers.ModelSerializer):
             'motivo_anulacion', 'fecha_anulacion',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['numero_servicio', 'id_usuario', 'fecha_entrega', 'fecha_anulacion', 'created_at', 'updated_at', 'saldo', 'utilidad', 'insumos']
+        read_only_fields = ['numero_servicio', 'id_usuario', 'fecha_entrega', 'fecha_anulacion', 'created_at', 'updated_at', 'saldo', 'utilidad', 'insumos', 'pagos']
 
 class UserProfileSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, allow_blank=True)

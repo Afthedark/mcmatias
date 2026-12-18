@@ -241,6 +241,29 @@ export function DetalleServicioModal({
                       {formatCurrency(servicio.saldo || 0)}
                     </strong>
                   </p>
+                  {servicio.pagos && servicio.pagos.length > 0 && (
+                    <div className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700/70 dark:bg-slate-800/50">
+                      <p className="mb-1 font-medium text-slate-600 dark:text-slate-300">
+                        Movimientos de Pago:
+                      </p>
+                      <ul className="space-y-1">
+                        {servicio.pagos.map((pago) => (
+                          <li
+                            key={pago.id_pago}
+                            className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300"
+                          >
+                            <span>
+                              • {pago.concepto} ({pago.tipo_pago}) —{' '}
+                              {formatDateTime(pago.fecha_pago)}
+                            </span>
+                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                              {formatCurrency(pago.monto)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="text-slate-500 dark:text-slate-400">
                       Método de Pago:

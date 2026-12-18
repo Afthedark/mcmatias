@@ -117,7 +117,7 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 | `/api/inventario/` | 🔒 Aislado | 🔍 `id_producto__nombre_producto`, `id_producto__codigo_barras` | Stock por sucursal |
 | `/api/ventas/` | 🔒 Aislado | 🔍 `numero_boleta`, `id_cliente__nombre_apellido`, `id_cliente__cedula_identidad` | `tipo_pago` (`Efectivo`/`QR`/`Mixto`), `monto_efectivo`, `monto_qr`, `PATCH /anular/` |
 | `/api/detalle_ventas/` | Relación | - | `?id_venta=X`, valida/descuenta stock (omite descuento si `stock_ilimitado=True`) |
-| `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | `insumos_json` (múltiples insumos con nombre y costo), `costo_repuesto`, `utilidad`, `tipo_pago`, `monto_efectivo`, `monto_qr`, 3 fotos, `PATCH /anular/` |
+| `/api/servicios_tecnicos/` | 🔒 Aislado | 🔍 `numero_servicio`, `id_cliente__nombre_apellido`, `marca_dispositivo`, `modelo_dispositivo` | Flujo secuencial (`Recibido`→`En Reparación`→`Para Retirar`→`Entregado`), `PATCH /cambiar_estado/`, `POST /cobrar_saldo/`, `insumos_json`, `pagos`, `PATCH /anular/` |
 | `/api/almacenes/` | 🔒 Aislado | 🔍 `nombre`, `ubicacion`, `id_sucursal__nombre` | Almacenes por sucursal, `es_principal`, soft delete + `PATCH /reactivar/` |
 | `/api/caja_inicio/` | 🔒 Aislado | 🔍 `id_usuario__nombre_apellido`, `observaciones`, `id_sucursal__nombre` | Apertura de jornada, `GET /estado_actual/` (arqueo en vivo), `PATCH /{id}/cerrar/` |
 | `/api/egresos_caja/` | 🔒 Aislado | 🔍 `concepto`, `nota`, `numero_comprobante`, `id_usuario__nombre_apellido` | Salidas de dinero con nota obligatoria vinculadas a caja abierta, `PATCH /{id}/anular/` |
@@ -129,6 +129,12 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 
 ## ✨ Actualizaciones Recientes
 
+- **Flujo Secuencial, Bloqueo de Cobro y Pagos por Fecha Exacta (`0033`)**:
+  - Estado inicial `Recibido` en `ServicioTecnico`, validación de transiciones secuenciales (`PATCH /cambiar_estado/` y `perform_update`) y bloqueo de cobro en caja hasta que el servicio esté en `Para Retirar`.
+  - Nuevo modelo `PagoServicio` (`Adelanto` / `Liquidación`) y endpoint `POST /api/servicios_tecnicos/{id}/cobrar_saldo/` para liquidar el saldo en caja abierto (`Efectivo`/`QR`/`Mixto`) y marcar `Entregado`.
+  - `CajaInicioViewSet` y `CobranzasBaseView` leen `PagoServicio` por caja y `fecha_pago` exacta para reflejar cada abono en su día correspondiente.
+- **Ventas Anuladas en Rojo (Reportes PDF y Excel)**:
+  - `ReporteVentasPDFView` y `ReporteVentasExcelView` marcan en rojo las ventas con estado `Anulada` y las excluyen de los totales activos (`TOTALES (ACTIVAS)`).
 - **Insumos Múltiples, Utilidad y Anulados en Servicios Técnicos (Migraciones `0030`–`0032`)**:
   - Modelo `InsumoServicio` (`nombre`, `costo`) vinculado a `ServicioTecnico` mediante `insumos_json` en creación/edición, sincronizando automáticamente `costo_repuesto` y `utilidad`.
   - Reportes de Servicios (`ReporteServiciosDashboardView`, `ReporteServiciosPDFView` en `landscape(letter)` y `ReporteServiciosExcelView` con `wrap_text`): incluyen `detalle_servicios` y columna **Insumos / Repuestos**, resaltan en rojo los servicios `Anulado` y los excluyen de los totales activos.

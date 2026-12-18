@@ -1,3 +1,4 @@
+from decimal import Decimal
 from rest_framework import viewsets, serializers
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -11,7 +12,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from .models import (
     Rol, Sucursal, Almacen, Categoria, Usuario, Cliente, Producto, 
-    Inventario, Venta, DetalleVenta, ServicioTecnico, CajaInicio, EgresoCaja, MovimientoInventario
+    Inventario, Venta, DetalleVenta, ServicioTecnico, PagoServicio,
+    CajaInicio, EgresoCaja, MovimientoInventario
 )
 from .serializers import (
     RolSerializer, SucursalSerializer, AlmacenSerializer, CategoriaSerializer, 
@@ -811,7 +813,7 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        queryset = ServicioTecnico.objects.all().order_by('-pk')
+        queryset = ServicioTecnico.objects.all().prefetch_related('insumos', 'pagos').order_by('-pk')
         
         # Aislamiento por sucursal (excepto Super Admin)
         if user.id_rol.numero_rol != 1:
@@ -887,14 +889,28 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
                 'detail': 'No hay una caja abierta en esta sucursal. Realiza primero la apertura en Caja Inicio para poder registrar servicios.'
             })
 
-        serializer.save(
-            id_sucursal=sucursal,
-            id_usuario=user,
-            id_caja=caja_abierta,
-            saldo=saldo,
-            monto_efectivo=monto_efectivo,
-            monto_qr=monto_qr,
-        )
+        with transaction.atomic():
+            servicio = serializer.save(
+                id_sucursal=sucursal,
+                id_usuario=user,
+                id_caja=caja_abierta,
+                saldo=saldo,
+                monto_efectivo=monto_efectivo,
+                monto_qr=monto_qr,
+            )
+            if Decimal(adelanto or 0) > Decimal('0'):
+                PagoServicio.objects.create(
+                    id_servicio=servicio,
+                    id_caja=caja_abierta,
+                    id_usuario=user,
+                    id_sucursal=sucursal,
+                    concepto='Adelanto',
+                    monto=Decimal(adelanto),
+                    tipo_pago=tipo_pago,
+                    monto_efectivo=Decimal(monto_efectivo or 0),
+                    monto_qr=Decimal(monto_qr or 0),
+                    estado='Activo',
+                )
     
     def perform_update(self, serializer):
         """
@@ -929,6 +945,24 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
         saldo = costo - adelanto
         
         nuevo_estado = serializer.validated_data.get('estado', instance.estado)
+        transiciones_permitidas = {
+            'Recibido': {'Recibido', 'En Reparación', 'Anulado'},
+            'En Reparación': {'En Reparación', 'Para Retirar', 'Anulado'},
+            'Para Retirar': {'Para Retirar', 'Entregado', 'Anulado'},
+            'Entregado': {'Entregado'},
+            'Anulado': {'Anulado'},
+        }
+        if nuevo_estado != instance.estado:
+            from rest_framework.exceptions import ValidationError
+            permitidos = transiciones_permitidas.get(instance.estado, {instance.estado})
+            if nuevo_estado not in permitidos:
+                raise ValidationError({
+                    'estado': f'Transición no permitida de "{instance.estado}" a "{nuevo_estado}". Debe avanzar de forma secuencial.'
+                })
+            if nuevo_estado == 'Entregado' and Decimal(saldo or 0) > Decimal('0'):
+                raise ValidationError({
+                    'estado': 'El servicio tiene un saldo pendiente. Utiliza "Cobrar Saldo / Entregar" en caja para liquidar el pago.'
+                })
         
         # Si cambia a Entregado y no tiene fecha_entrega, capturarla
         if nuevo_estado == 'Entregado' and not instance.fecha_entrega:
@@ -944,6 +978,152 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
                 monto_efectivo=monto_efectivo,
                 monto_qr=monto_qr,
             )
+
+    @action(detail=True, methods=['patch'])
+    def cambiar_estado(self, request, pk=None):
+        """
+        Avanza secuencialmente el estado del servicio técnico:
+        Recibido -> En Reparación -> Para Retirar.
+        PATCH /api/servicios_tecnicos/{id}/cambiar_estado/
+        """
+        user = request.user
+        if user.id_rol.numero_rol not in [1, 2, 3, 5]:
+            return Response(
+                {'error': 'No tiene permisos para actualizar el estado técnico.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        servicio = self.get_object()
+        if user.id_rol.numero_rol == 3 and servicio.id_tecnico_asignado_id != user.id_usuario:
+            return Response(
+                {'error': 'Solo puedes actualizar servicios asignados a ti.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        nuevo_estado = str(request.data.get('estado') or '').strip()
+        secuencia = {
+            'Recibido': 'En Reparación',
+            'En Reparación': 'Para Retirar',
+        }
+        esperado = secuencia.get(servicio.estado)
+        if not esperado or nuevo_estado != esperado:
+            return Response(
+                {
+                    'error': (
+                        f'Transición inválida desde "{servicio.estado}" hacia "{nuevo_estado}". '
+                        + (f'El siguiente estado válido es "{esperado}".' if esperado else 'Este servicio ya no admite avance técnico.')
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        servicio.estado = nuevo_estado
+        servicio.save(update_fields=['estado', 'updated_at'])
+        return Response(ServicioTecnicoSerializer(servicio).data)
+
+    @action(detail=True, methods=['post'])
+    def cobrar_saldo(self, request, pk=None):
+        """
+        Liquida el saldo pendiente en caja y marca el servicio como Entregado.
+        Solo habilitado cuando el técnico marcó el servicio como 'Para Retirar'.
+        POST /api/servicios_tecnicos/{id}/cobrar_saldo/
+        """
+        user = request.user
+        if user.id_rol.numero_rol not in [1, 2, 4, 5]:
+            return Response(
+                {'error': 'No tiene permisos para realizar cobros en caja.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        servicio = self.get_object()
+        if servicio.estado != 'Para Retirar':
+            return Response(
+                {
+                    'error': (
+                        f'El cobro está bloqueado mientras el servicio esté en estado "{servicio.estado}". '
+                        'El técnico debe marcarlo primero como terminado (Para Retirar).'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        caja_abierta = CajaInicio.objects.filter(
+            id_sucursal=servicio.id_sucursal,
+            estado='Abierta',
+        ).first()
+        if not caja_abierta:
+            return Response(
+                {
+                    'error': 'No hay una caja abierta en esta sucursal. Realiza la apertura en Caja Inicio para liquidar el servicio.'
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        costo = Decimal(servicio.costo_estimado or 0)
+        adelanto = Decimal(servicio.adelanto or 0)
+        saldo_pendiente = max(Decimal('0'), costo - adelanto)
+
+        tipo_pago = str(request.data.get('tipo_pago') or 'Efectivo').strip()
+        if tipo_pago not in ('Efectivo', 'QR', 'Mixto'):
+            return Response(
+                {'error': 'Método de pago inválido. Usa Efectivo, QR o Mixto.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            monto_efectivo = Decimal(str(request.data.get('monto_efectivo') or 0))
+            monto_qr = Decimal(str(request.data.get('monto_qr') or 0))
+        except Exception:
+            return Response(
+                {'error': 'Los montos de pago deben ser numéricos válidos.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if monto_efectivo < 0 or monto_qr < 0:
+            return Response(
+                {'error': 'Los montos de pago no pueden ser negativos.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if saldo_pendiente > 0:
+            if tipo_pago == 'Efectivo':
+                monto_efectivo = saldo_pendiente
+                monto_qr = Decimal('0')
+            elif tipo_pago == 'QR':
+                monto_efectivo = Decimal('0')
+                monto_qr = saldo_pendiente
+            else:
+                if (monto_efectivo + monto_qr) != saldo_pendiente:
+                    return Response(
+                        {
+                            'error': f'En pago mixto, la suma de Efectivo + QR debe ser exactamente Bs {saldo_pendiente:.2f}.'
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+        else:
+            monto_efectivo = Decimal('0')
+            monto_qr = Decimal('0')
+
+        with transaction.atomic():
+            if saldo_pendiente > 0:
+                PagoServicio.objects.create(
+                    id_servicio=servicio,
+                    id_caja=caja_abierta,
+                    id_usuario=user,
+                    id_sucursal=servicio.id_sucursal,
+                    concepto='Liquidación',
+                    monto=saldo_pendiente,
+                    tipo_pago=tipo_pago,
+                    monto_efectivo=monto_efectivo,
+                    monto_qr=monto_qr,
+                    estado='Activo',
+                )
+            servicio.saldo = Decimal('0')
+            servicio.estado = 'Entregado'
+            servicio.fecha_entrega = timezone.now()
+            servicio.save(update_fields=['saldo', 'estado', 'fecha_entrega', 'updated_at'])
+
+        return Response(ServicioTecnicoSerializer(servicio).data)
 
     @action(detail=True, methods=['patch'])
     def anular(self, request, pk=None):
@@ -979,11 +1159,12 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Anular el servicio
+        # Anular el servicio y sus pagos registrados
         servicio.estado = 'Anulado'
         servicio.motivo_anulacion = motivo
         servicio.fecha_anulacion = timezone.now()
         servicio.save()
+        servicio.pagos.filter(estado='Activo').update(estado='Anulado')
         
         return Response({
             'message': 'Servicio anulado correctamente',
@@ -1065,10 +1246,24 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
             else:
                 ventas_efectivo += v.monto_efectivo if (v.monto_efectivo or Decimal('0')) > 0 else (v.total_venta or Decimal('0'))
 
-        servicios_qs = ServicioTecnico.objects.filter(id_caja=caja).exclude(estado='Anulado')
+        pagos_servicios_qs = PagoServicio.objects.filter(id_caja=caja, estado='Activo')
         servicios_efectivo = Decimal('0')
         servicios_qr = Decimal('0')
-        for s in servicios_qs:
+        for p in pagos_servicios_qs:
+            if p.tipo_pago == 'Mixto':
+                servicios_efectivo += p.monto_efectivo or Decimal('0')
+                servicios_qr += p.monto_qr or Decimal('0')
+            elif p.tipo_pago == 'QR':
+                servicios_qr += p.monto_qr if (p.monto_qr or Decimal('0')) > 0 else (p.monto or Decimal('0'))
+            else:
+                servicios_efectivo += p.monto_efectivo if (p.monto_efectivo or Decimal('0')) > 0 else (p.monto or Decimal('0'))
+
+        # Compatibilidad con servicios antiguos previos a PagoServicio
+        servicios_legacy_qs = (
+            ServicioTecnico.objects.filter(id_caja=caja, pagos__isnull=True)
+            .exclude(estado='Anulado')
+        )
+        for s in servicios_legacy_qs:
             if s.tipo_pago == 'Mixto':
                 servicios_efectivo += s.monto_efectivo or Decimal('0')
                 servicios_qr += s.monto_qr or Decimal('0')
@@ -1076,6 +1271,11 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
                 servicios_qr += s.monto_qr if (s.monto_qr or Decimal('0')) > 0 else (s.adelanto or Decimal('0'))
             else:
                 servicios_efectivo += s.monto_efectivo if (s.monto_efectivo or Decimal('0')) > 0 else (s.adelanto or Decimal('0'))
+
+        cantidad_servicios_caja = (
+            pagos_servicios_qs.values('id_servicio').distinct().count()
+            + servicios_legacy_qs.count()
+        )
 
         egresos_qs = EgresoCaja.objects.filter(id_caja=caja, estado='Activo')
         egresos_efectivo = Decimal('0')
@@ -1101,7 +1301,7 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
             'efectivo_esperado': float(efectivo_esperado),
             'total_qr': float(total_qr),
             'cantidad_ventas': ventas_qs.count(),
-            'cantidad_servicios': servicios_qs.count(),
+            'cantidad_servicios': cantidad_servicios_caja,
             'cantidad_egresos': egresos_qs.count(),
         }
 

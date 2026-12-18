@@ -2,6 +2,7 @@ import { axiosClient } from '@/shared/api/axiosClient';
 import type { PaginatedResponse } from '@/shared/types/api.types';
 import type {
   CategoriaServicioOption,
+  CobrarSaldoPayload,
   ServiciosListParams,
   ServicioTecnico,
   TecnicoOption,
@@ -62,6 +63,28 @@ export const serviciosApi = {
     await axiosClient.patch(`/servicios_tecnicos/${id}/anular/`, {
       motivo_anulacion: motivoAnulacion,
     });
+  },
+
+  async cambiarEstado(
+    id: number,
+    estado: string,
+  ): Promise<ServicioTecnico> {
+    const { data } = await axiosClient.patch<ServicioTecnico>(
+      `/servicios_tecnicos/${id}/cambiar_estado/`,
+      { estado },
+    );
+    return data;
+  },
+
+  async cobrarSaldo(
+    id: number,
+    payload: CobrarSaldoPayload,
+  ): Promise<ServicioTecnico> {
+    const { data } = await axiosClient.post<ServicioTecnico>(
+      `/servicios_tecnicos/${id}/cobrar_saldo/`,
+      payload,
+    );
+    return data;
   },
 
   async searchClientes(

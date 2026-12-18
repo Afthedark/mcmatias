@@ -1,8 +1,27 @@
 export type EstadoServicio =
+  | 'Recibido'
   | 'En Reparación'
   | 'Para Retirar'
   | 'Entregado'
   | 'Anulado';
+
+export interface PagoServicioItem {
+  id_pago: number;
+  concepto: 'Adelanto' | 'Liquidación' | string;
+  monto: string | number;
+  tipo_pago: TipoPagoServicio | string;
+  monto_efectivo: string | number;
+  monto_qr: string | number;
+  fecha_pago: string;
+  estado: 'Activo' | 'Anulado' | string;
+  nombre_usuario?: string | null;
+}
+
+export interface CobrarSaldoPayload {
+  tipo_pago: TipoPagoServicio;
+  monto_efectivo: number;
+  monto_qr: number;
+}
 
 export type TipoPagoServicio = 'Efectivo' | 'QR' | 'Mixto';
 export type VistaServicios = 'todos' | 'mios';
@@ -36,6 +55,7 @@ export interface ServicioTecnico {
   costo_repuesto?: string | number | null;
   utilidad?: string | number | null;
   insumos?: InsumoServicio[];
+  pagos?: PagoServicioItem[];
   adelanto: string | number | null;
   saldo: string | number | null;
   tipo_pago: TipoPagoServicio | string;

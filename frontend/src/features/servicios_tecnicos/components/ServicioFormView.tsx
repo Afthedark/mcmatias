@@ -131,7 +131,7 @@ export function ServicioFormView({
     editingServicio?.descripcion_problema || '',
   );
   const [estado, setEstado] = useState(
-    editingServicio?.estado || 'En Reparación',
+    editingServicio?.estado || 'Recibido',
   );
   const [tecnicos, setTecnicos] = useState<TecnicoOption[]>([]);
   const [idTecnicoAsignado, setIdTecnicoAsignado] = useState<string>(
@@ -884,12 +884,35 @@ export function ServicioFormView({
                     id="srvEstado"
                     value={estado}
                     onChange={(e) => setEstado(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
-                    <option value="En Reparación">En Reparación</option>
-                    <option value="Para Retirar">Para Retirar</option>
-                    <option value="Entregado">Entregado</option>
+                    {editingServicio?.estado === 'Recibido' && (
+                      <>
+                        <option value="Recibido">Recibido</option>
+                        <option value="En Reparación">En Reparación</option>
+                      </>
+                    )}
+                    {editingServicio?.estado === 'En Reparación' && (
+                      <>
+                        <option value="En Reparación">En Reparación</option>
+                        <option value="Para Retirar">Para Retirar (Terminado)</option>
+                      </>
+                    )}
+                    {editingServicio?.estado === 'Para Retirar' && (
+                      <>
+                        <option value="Para Retirar">Para Retirar (Terminado)</option>
+                        {Number(editingServicio.saldo || 0) <= 0 && (
+                          <option value="Entregado">Entregado</option>
+                        )}
+                      </>
+                    )}
+                    {editingServicio?.estado === 'Entregado' && (
+                      <option value="Entregado">Entregado</option>
+                    )}
                   </select>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    Flujo secuencial: Recibido → En Reparación → Para Retirar → Cobro y Entrega en caja.
+                  </p>
                 </div>
               )}
             </div>

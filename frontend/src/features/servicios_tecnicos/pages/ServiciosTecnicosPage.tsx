@@ -9,8 +9,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { AxiosError } from 'axios';
 import { cajaApi } from '@/features/caja/api/cajaApi';
+import { serviciosApi } from '@/features/servicios_tecnicos/api/serviciosApi';
 import { AnularServicioModal } from '@/features/servicios_tecnicos/components/AnularServicioModal';
+import { CobrarServicioModal } from '@/features/servicios_tecnicos/components/CobrarServicioModal';
 import { DetalleServicioModal } from '@/features/servicios_tecnicos/components/DetalleServicioModal';
 // Temporal hasta nuevo aviso: impresión directa en Panorámica 21 × 9 cm sin modal selector
 // import { FormatoBoletaServicioModal } from '@/features/servicios_tecnicos/components/FormatoBoletaServicioModal';
@@ -23,6 +26,8 @@ import type {
 } from '@/features/servicios_tecnicos/types/servicio.types';
 import { Loader } from '@/shared/components/Loader';
 import { Pagination } from '@/shared/components/Pagination';
+import type { ApiErrorPayload } from '@/shared/types/api.types';
+import { showErrorAlert, showToast } from '@/shared/utils/alerts';
 
 export function ServiciosTecnicosPage() {
   const {
@@ -50,6 +55,9 @@ export function ServiciosTecnicosPage() {
   const [servicioAnular, setServicioAnular] = useState<ServicioTecnico | null>(
     null,
   );
+  const [servicioCobrar, setServicioCobrar] = useState<ServicioTecnico | null>(
+    null,
+  );
   // Temporal hasta nuevo aviso: impresión directa en Panorámica 21 × 9 cm
   // const [servicioImprimir, setServicioImprimir] =
   //   useState<ServicioTecnico | null>(null);
@@ -75,6 +83,24 @@ export function ServiciosTecnicosPage() {
       '_blank',
       'noopener,noreferrer',
     );
+  };
+
+  const handleAvanzarEstado = async (
+    srv: ServicioTecnico,
+    siguienteEstado: string,
+  ) => {
+    try {
+      await serviciosApi.cambiarEstado(srv.id_servicio, siguienteEstado);
+      showToast(`Estado actualizado a "${siguienteEstado}"`, 'success');
+      reload();
+    } catch (err) {
+      let msg = 'No se pudo actualizar el estado del servicio.';
+      if (err instanceof AxiosError) {
+        const data = err.response?.data as ApiErrorPayload | undefined;
+        if (data?.error) msg = String(data.error);
+      }
+      showErrorAlert('Error al cambiar estado', msg);
+    }
   };
 
   if (formOpen) {
@@ -218,6 +244,7 @@ export function ServiciosTecnicosPage() {
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="">Todos los estados</option>
+              <option value="Recibido">Recibido</option>
               <option value="En Reparación">En Reparación</option>
               <option value="Para Retirar">Para Retirar</option>
               <option value="Entregado">Entregado</option>
@@ -241,6 +268,8 @@ export function ServiciosTecnicosPage() {
               setFormOpen(true);
             }}
             onAnular={(s) => setServicioAnular(s)}
+            onAvanzarEstado={(s, sig) => void handleAvanzarEstado(s, sig)}
+            onCobrar={(s) => setServicioCobrar(s)}
           />
         )}
 
@@ -264,6 +293,15 @@ export function ServiciosTecnicosPage() {
         servicio={servicioAnular}
         onClose={() => setServicioAnular(null)}
         onAnulado={reload}
+      />
+
+      <CobrarServicioModal
+        servicio={servicioCobrar}
+        onClose={() => setServicioCobrar(null)}
+        onSuccess={() => {
+          setServicioCobrar(null);
+          reload();
+        }}
       />
 
       {/* Temporal hasta nuevo aviso: se imprime directo en Panorámica 21.5 × 9 cm */}

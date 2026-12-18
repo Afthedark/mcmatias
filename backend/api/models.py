@@ -325,6 +325,7 @@ class ServicioTecnico(models.Model):
         ('Mixto', 'Mixto'),
     ]
     ESTADO_CHOICES = [
+        ('Recibido', 'Recibido'),
         ('En Reparación', 'En Reparación'),
         ('Para Retirar', 'Para Retirar'),
         ('Entregado', 'Entregado'),
@@ -350,7 +351,7 @@ class ServicioTecnico(models.Model):
     monto_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0, blank=True, null=True)
     # Fechas y estado
     fecha_inicio = models.DateTimeField(auto_now_add=True)
-    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='En Reparación')
+    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='Recibido')
     # Relaciones
     id_sucursal = models.ForeignKey(Sucursal, on_delete=models.RESTRICT, db_column='id_sucursal')
     id_caja = models.ForeignKey(
@@ -428,6 +429,63 @@ class InsumoServicio(models.Model):
 
     def __str__(self):
         return f"{self.nombre} (Bs {self.costo})"
+
+
+class PagoServicio(models.Model):
+    CONCEPTO_CHOICES = [
+        ('Adelanto', 'Adelanto'),
+        ('Liquidación', 'Liquidación'),
+    ]
+    ESTADO_CHOICES = [
+        ('Activo', 'Activo'),
+        ('Anulado', 'Anulado'),
+    ]
+    id_pago = models.AutoField(primary_key=True)
+    id_servicio = models.ForeignKey(
+        ServicioTecnico,
+        on_delete=models.CASCADE,
+        db_column='id_servicio',
+        related_name='pagos',
+    )
+    id_caja = models.ForeignKey(
+        'CajaInicio',
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        db_column='id_caja',
+        related_name='pagos_servicios',
+    )
+    id_usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.RESTRICT,
+        db_column='id_usuario',
+        related_name='pagos_servicios_registrados',
+    )
+    id_sucursal = models.ForeignKey(
+        Sucursal,
+        on_delete=models.RESTRICT,
+        db_column='id_sucursal',
+        related_name='pagos_servicios',
+    )
+    concepto = models.CharField(max_length=20, choices=CONCEPTO_CHOICES, default='Adelanto')
+    monto = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tipo_pago = models.CharField(
+        max_length=20,
+        choices=ServicioTecnico.METODO_PAGO_CHOICES,
+        default='Efectivo',
+    )
+    monto_efectivo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    monto_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    fecha_pago = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(max_length=15, choices=ESTADO_CHOICES, default='Activo')
+
+    class Meta:
+        db_table = 'pagos_servicios'
+        managed = True
+        ordering = ['fecha_pago', 'id_pago']
+
+    def __str__(self):
+        return f"{self.concepto} Bs {self.monto} ({self.id_servicio.numero_servicio})"
 
 
 class CajaInicio(models.Model):

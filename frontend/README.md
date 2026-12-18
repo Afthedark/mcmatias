@@ -45,7 +45,7 @@ frontend/src/
     ├── categorias/                 # Categorías de Productos y Categorías de Servicios
     ├── caja/                       # Caja Inicio (sucursal bloqueada p/ roles, selector p/ Super Admin), Arqueo y Egresos
     ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas panorámicas
-    ├── servicios_tecnicos/         # Formulario 4 pasos, múltiples insumos y utilidad, 3 fotos, boletas panorámicas
+    ├── servicios_tecnicos/         # Flujo secuencial, bloqueo de cobro y liquidación en caja, insumos múltiples, 3 fotos y boletas
     ├── clientes/                   # CRUD con búsqueda server-side y soft delete
     ├── reportes_servicios/         # KPIs, 5 gráficos, tabla de insumos/utilidad, anulados en rojo y PDF/Excel
     ├── reportes_ventas/            # KPIs, 6 gráficos Chart.js y exportación PDF/Excel

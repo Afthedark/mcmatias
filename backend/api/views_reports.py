@@ -19,7 +19,7 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 import io
 
-from .models import Venta, ServicioTecnico, Sucursal, EgresoCaja, MovimientoInventario
+from .models import Venta, ServicioTecnico, PagoServicio, Sucursal, EgresoCaja, MovimientoInventario
 
 class ReporteBaseView(APIView):
     permission_classes = [IsAuthenticated]
@@ -990,10 +990,17 @@ class CobranzasBaseView(ReporteBaseView):
             .filter(estado='Completada', fecha_venta__range=(desde_dt, hasta_dt))
             .order_by('-fecha_venta')
         )
-        servicios_qs = (
+        pagos_servicios_qs = (
+            PagoServicio.objects.select_related(
+                'id_servicio__id_cliente', 'id_usuario', 'id_sucursal'
+            )
+            .filter(estado='Activo', fecha_pago__range=(desde_dt, hasta_dt))
+            .order_by('-fecha_pago')
+        )
+        servicios_legacy_qs = (
             ServicioTecnico.objects.select_related('id_cliente', 'id_usuario', 'id_sucursal')
+            .filter(pagos__isnull=True, fecha_inicio__range=(desde_dt, hasta_dt))
             .exclude(estado='Anulado')
-            .filter(fecha_inicio__range=(desde_dt, hasta_dt))
             .order_by('-fecha_inicio')
         )
         egresos_qs = (
@@ -1004,7 +1011,8 @@ class CobranzasBaseView(ReporteBaseView):
 
         if sucursal_id:
             ventas_qs = ventas_qs.filter(id_sucursal_id=sucursal_id)
-            servicios_qs = servicios_qs.filter(id_sucursal_id=sucursal_id)
+            pagos_servicios_qs = pagos_servicios_qs.filter(id_sucursal_id=sucursal_id)
+            servicios_legacy_qs = servicios_legacy_qs.filter(id_sucursal_id=sucursal_id)
             egresos_qs = egresos_qs.filter(id_sucursal_id=sucursal_id)
             nombre_sucursal = (
                 Sucursal.objects.filter(pk=sucursal_id)
@@ -1046,7 +1054,39 @@ class CobranzasBaseView(ReporteBaseView):
                 'total': float(total),
             })
 
-        for s in servicios_qs:
+        for p in pagos_servicios_qs:
+            if p.tipo_pago == 'Mixto':
+                efec = p.monto_efectivo or Decimal('0')
+                qr = p.monto_qr or Decimal('0')
+            elif p.tipo_pago == 'QR':
+                efec = Decimal('0')
+                qr = p.monto_qr if (p.monto_qr or Decimal('0')) > 0 else (p.monto or Decimal('0'))
+            else:
+                efec = p.monto_efectivo if (p.monto_efectivo or Decimal('0')) > 0 else (p.monto or Decimal('0'))
+                qr = Decimal('0')
+
+            total = efec + qr
+            if total <= 0:
+                continue
+            cobrado_efectivo += efec
+            cobrado_qr += qr
+            evolucion_ingresos[bucket_key(p.fecha_pago)] += float(total)
+            srv = p.id_servicio
+            movimientos_cobranzas.append({
+                'id': f"PS-{p.id_pago}",
+                'tipo': f"Servicio ({p.concepto})",
+                'documento': srv.numero_servicio or f"ST-{srv.id_servicio}",
+                'fecha': timezone.localtime(p.fecha_pago).isoformat(),
+                'cliente': srv.id_cliente.nombre_apellido if srv.id_cliente else '-',
+                'usuario': p.id_usuario.nombre_apellido if p.id_usuario else '-',
+                'sucursal': p.id_sucursal.nombre if p.id_sucursal else '-',
+                'tipo_pago': p.tipo_pago,
+                'monto_efectivo': float(efec),
+                'monto_qr': float(qr),
+                'total': float(total),
+            })
+
+        for s in servicios_legacy_qs:
             efec, qr = self._servicio_montos(s)
             total = efec + qr
             if total <= 0:
