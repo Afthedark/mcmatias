@@ -30,7 +30,7 @@ import type {
 import { NuevoClienteModal } from '@/features/ventas/components/NuevoClienteModal';
 import type { ClienteOption } from '@/features/ventas/types/venta.types';
 import { CameraCaptureModal } from '@/shared/components/CameraCaptureModal';
-import { canPerformAction } from '@/shared/rbac/permissions';
+import { canPerformAction, ROLES } from '@/shared/rbac/permissions';
 import { showErrorAlert, showToast } from '@/shared/utils/alerts';
 import { formatCurrency, resolveMediaUrl } from '@/shared/utils/formatters';
 
@@ -884,34 +884,47 @@ export function ServicioFormView({
                     id="srvEstado"
                     value={estado}
                     onChange={(e) => setEstado(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
-                    {editingServicio?.estado === 'Recibido' && (
+                    {user?.numero_rol === ROLES.SUPER_ADMIN ? (
                       <>
                         <option value="Recibido">Recibido</option>
                         <option value="En Reparación">En Reparación</option>
-                      </>
-                    )}
-                    {editingServicio?.estado === 'En Reparación' && (
-                      <>
-                        <option value="En Reparación">En Reparación</option>
                         <option value="Para Retirar">Para Retirar (Terminado)</option>
+                        <option value="Entregado">Entregado</option>
                       </>
-                    )}
-                    {editingServicio?.estado === 'Para Retirar' && (
+                    ) : (
                       <>
-                        <option value="Para Retirar">Para Retirar (Terminado)</option>
-                        {Number(editingServicio.saldo || 0) <= 0 && (
+                        {editingServicio?.estado === 'Recibido' && (
+                          <>
+                            <option value="Recibido">Recibido</option>
+                            <option value="En Reparación">En Reparación</option>
+                          </>
+                        )}
+                        {editingServicio?.estado === 'En Reparación' && (
+                          <>
+                            <option value="En Reparación">En Reparación</option>
+                            <option value="Para Retirar">Para Retirar (Terminado)</option>
+                          </>
+                        )}
+                        {editingServicio?.estado === 'Para Retirar' && (
+                          <>
+                            <option value="Para Retirar">Para Retirar (Terminado)</option>
+                            {Number(editingServicio.saldo || 0) <= 0 && (
+                              <option value="Entregado">Entregado</option>
+                            )}
+                          </>
+                        )}
+                        {editingServicio?.estado === 'Entregado' && (
                           <option value="Entregado">Entregado</option>
                         )}
                       </>
                     )}
-                    {editingServicio?.estado === 'Entregado' && (
-                      <option value="Entregado">Entregado</option>
-                    )}
                   </select>
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Flujo secuencial: Recibido → En Reparación → Para Retirar → Cobro y Entrega en caja.
+                    {user?.numero_rol === ROLES.SUPER_ADMIN
+                      ? 'Super Administrador: puedes mover el estado hacia adelante o atrás libremente.'
+                      : 'Flujo secuencial: Recibido → En Reparación → Para Retirar → Cobro y Entrega en caja.'}
                   </p>
                 </div>
               )}

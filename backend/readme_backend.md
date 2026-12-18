@@ -130,7 +130,7 @@ Todos los listados utilizan paginación por defecto (`10` items/página, `?page=
 ## ✨ Actualizaciones Recientes
 
 - **Flujo Secuencial, Bloqueo de Cobro y Pagos por Fecha Exacta (`0033`)**:
-  - Estado inicial `Recibido` en `ServicioTecnico`, validación de transiciones secuenciales (`PATCH /cambiar_estado/` y `perform_update`) y bloqueo de cobro en caja hasta que el servicio esté en `Para Retirar`.
+  - Estado inicial `Recibido` en `ServicioTecnico`, validación de transiciones secuenciales (`PATCH /cambiar_estado/` y `perform_update`) y bloqueo de cobro en caja hasta que el servicio esté en `Para Retirar`. El **Super Administrador** (`numero_rol=1`) puede mover estados hacia adelante o atrás libremente.
   - Nuevo modelo `PagoServicio` (`Adelanto` / `Liquidación`) y endpoint `POST /api/servicios_tecnicos/{id}/cobrar_saldo/` para liquidar el saldo en caja abierto (`Efectivo`/`QR`/`Mixto`) y marcar `Entregado`.
   - `CajaInicioViewSet` y `CobranzasBaseView` leen `PagoServicio` por caja y `fecha_pago` exacta para reflejar cada abono en su día correspondiente.
 - **Ventas Anuladas en Rojo (Reportes PDF y Excel)**:

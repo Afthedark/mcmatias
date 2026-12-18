@@ -110,6 +110,7 @@ export function ServiciosTable({
 }: ServiciosTableProps) {
   const { user } = useAuth();
   const rol = user?.numero_rol;
+  const isSuperAdmin = rol === ROLES.SUPER_ADMIN;
   const canAnular = canPerformAction(rol, 'anular_servicios');
   const canCobrar =
     rol === ROLES.SUPER_ADMIN ||
@@ -154,6 +155,8 @@ export function ServiciosTable({
               const puedeEditar =
                 user?.numero_rol !== ROLES.TECNICO ||
                 srv.id_tecnico_asignado === user?.id_usuario;
+              const puedeAvanzarTecnico =
+                rol !== ROLES.CAJERO && !isSuperAdmin && puedeEditar;
               const equipo =
                 [srv.marca_dispositivo, srv.modelo_dispositivo]
                   .filter(Boolean)
@@ -191,7 +194,26 @@ export function ServiciosTable({
                     )}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <EstadoServicioBadge estado={srv.estado} />
+                    {!esAnulado && isSuperAdmin ? (
+                      <select
+                        value={srv.estado}
+                        onChange={(e) => {
+                          if (e.target.value !== srv.estado) {
+                            onAvanzarEstado(srv, e.target.value);
+                          }
+                        }}
+                        aria-label={`Cambiar estado de ${srv.numero_servicio}`}
+                        title="Super Admin: cambiar estado hacia adelante o atrás"
+                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      >
+                        <option value="Recibido">Recibido</option>
+                        <option value="En Reparación">En Reparación</option>
+                        <option value="Para Retirar">Para Retirar</option>
+                        <option value="Entregado">Entregado</option>
+                      </select>
+                    ) : (
+                      <EstadoServicioBadge estado={srv.estado} />
+                    )}
                   </td>
                   <td className={`px-4 py-3 text-xs text-slate-500 dark:text-slate-400 ${strike}`}>
                     {formatDateTime(srv.fecha_inicio)}
@@ -207,7 +229,7 @@ export function ServiciosTable({
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1">
-                      {!esAnulado && puedeEditar && srv.estado === 'Recibido' && (
+                      {!esAnulado && puedeAvanzarTecnico && srv.estado === 'Recibido' && (
                         <button
                           type="button"
                           onClick={() => onAvanzarEstado(srv, 'En Reparación')}
@@ -217,7 +239,7 @@ export function ServiciosTable({
                           <Play className="h-4 w-4" />
                         </button>
                       )}
-                      {!esAnulado && puedeEditar && srv.estado === 'En Reparación' && (
+                      {!esAnulado && puedeAvanzarTecnico && srv.estado === 'En Reparación' && (
                         <button
                           type="button"
                           onClick={() => onAvanzarEstado(srv, 'Para Retirar')}

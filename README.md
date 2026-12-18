@@ -44,7 +44,7 @@ Sistema completo de gestión empresarial multi-sucursal para control de producto
 
 ### 🔧 Servicios Técnicos
 - Registro de órdenes en formulario de **4 pasos** con hasta **3 fotografías** (archivo o cámara).
-- **Flujo secuencial de estados**: `Recibido` → `En Reparación` → `Para Retirar` (terminado) → `Entregado` (y `Anulado`), con consulta de progreso en caja.
+- **Flujo secuencial de estados**: `Recibido` → `En Reparación` → `Para Retirar` (terminado) → `Entregado` (y `Anulado`), con consulta de progreso en caja. El **Super Administrador** puede cambiar estados libremente hacia adelante o atrás, mientras los demás roles siguen el flujo secuencial hacia adelante.
 - **Bloqueo de cobro y liquidación en caja**: el cobro del saldo pendiente se desbloquea únicamente cuando el técnico marca el servicio como `Para Retirar`, calculando automáticamente la diferencia (`costo_estimado - adelanto`) con pago en **Efectivo**, **QR** o **Mixto**.
 - **Trazabilidad de pagos por fecha exacta (`PagoServicio`)**: el adelanto se registra en la caja y reporte de cobranzas del día de recepción, y el saldo liquidado en el del día de cobro.
 - **Múltiples insumos / repuestos y utilidad**: registro de 1 o varios insumos con nombre y costo interno por orden, cálculo automático del total de insumos y **utilidad estimada** (no impresos en la boleta del cliente).

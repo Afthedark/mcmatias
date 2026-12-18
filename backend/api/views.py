@@ -945,29 +945,44 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
         saldo = costo - adelanto
         
         nuevo_estado = serializer.validated_data.get('estado', instance.estado)
-        transiciones_permitidas = {
-            'Recibido': {'Recibido', 'En Reparación', 'Anulado'},
-            'En Reparación': {'En Reparación', 'Para Retirar', 'Anulado'},
-            'Para Retirar': {'Para Retirar', 'Entregado', 'Anulado'},
-            'Entregado': {'Entregado'},
-            'Anulado': {'Anulado'},
-        }
-        if nuevo_estado != instance.estado:
-            from rest_framework.exceptions import ValidationError
-            permitidos = transiciones_permitidas.get(instance.estado, {instance.estado})
-            if nuevo_estado not in permitidos:
-                raise ValidationError({
-                    'estado': f'Transición no permitida de "{instance.estado}" a "{nuevo_estado}". Debe avanzar de forma secuencial.'
-                })
-            if nuevo_estado == 'Entregado' and Decimal(saldo or 0) > Decimal('0'):
-                raise ValidationError({
-                    'estado': 'El servicio tiene un saldo pendiente. Utiliza "Cobrar Saldo / Entregar" en caja para liquidar el pago.'
-                })
+        es_superadmin = user.id_rol.numero_rol == 1
+        estados_operativos = {'Recibido', 'En Reparación', 'Para Retirar', 'Entregado'}
+
+        if es_superadmin:
+            if nuevo_estado != instance.estado and nuevo_estado not in estados_operativos:
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({'estado': f'Estado "{nuevo_estado}" no válido para cambio directo.'})
+        else:
+            transiciones_permitidas = {
+                'Recibido': {'Recibido', 'En Reparación', 'Anulado'},
+                'En Reparación': {'En Reparación', 'Para Retirar', 'Anulado'},
+                'Para Retirar': {'Para Retirar', 'Entregado', 'Anulado'},
+                'Entregado': {'Entregado'},
+                'Anulado': {'Anulado'},
+            }
+            if nuevo_estado != instance.estado:
+                from rest_framework.exceptions import ValidationError
+                permitidos = transiciones_permitidas.get(instance.estado, {instance.estado})
+                if nuevo_estado not in permitidos:
+                    raise ValidationError({
+                        'estado': f'Transición no permitida de "{instance.estado}" a "{nuevo_estado}". Debe avanzar de forma secuencial.'
+                    })
+                if nuevo_estado == 'Entregado' and Decimal(saldo or 0) > Decimal('0'):
+                    raise ValidationError({
+                        'estado': 'El servicio tiene un saldo pendiente. Utiliza "Cobrar Saldo / Entregar" en caja para liquidar el pago.'
+                    })
         
-        # Si cambia a Entregado y no tiene fecha_entrega, capturarla
+        # Si cambia a Entregado y no tiene fecha_entrega, capturarla; si Super Admin retrocede desde Entregado, limpiar fecha_entrega
         if nuevo_estado == 'Entregado' and not instance.fecha_entrega:
             serializer.save(
                 fecha_entrega=timezone.now(),
+                saldo=saldo,
+                monto_efectivo=monto_efectivo,
+                monto_qr=monto_qr,
+            )
+        elif es_superadmin and instance.estado == 'Entregado' and nuevo_estado != 'Entregado':
+            serializer.save(
+                fecha_entrega=None,
                 saldo=saldo,
                 monto_efectivo=monto_efectivo,
                 monto_qr=monto_qr,
@@ -982,8 +997,8 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['patch'])
     def cambiar_estado(self, request, pk=None):
         """
-        Avanza secuencialmente el estado del servicio técnico:
-        Recibido -> En Reparación -> Para Retirar.
+        Avanza secuencialmente el estado del servicio técnico (Recibido -> En Reparación -> Para Retirar).
+        Para Super Admin (rol 1), permite mover estados hacia adelante o atrás libremente.
         PATCH /api/servicios_tecnicos/{id}/cambiar_estado/
         """
         user = request.user
@@ -1001,6 +1016,26 @@ class ServicioTecnicoViewSet(viewsets.ModelViewSet):
             )
 
         nuevo_estado = str(request.data.get('estado') or '').strip()
+        if user.id_rol.numero_rol == 1:
+            estados_validos = {'Recibido', 'En Reparación', 'Para Retirar', 'Entregado'}
+            if servicio.estado == 'Anulado':
+                return Response(
+                    {'error': 'No se puede cambiar el estado de un servicio anulado.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if nuevo_estado not in estados_validos:
+                return Response(
+                    {'error': f'Estado "{nuevo_estado}" no válido.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            servicio.estado = nuevo_estado
+            if nuevo_estado == 'Entregado' and not servicio.fecha_entrega:
+                servicio.fecha_entrega = timezone.now()
+            elif nuevo_estado != 'Entregado' and servicio.fecha_entrega:
+                servicio.fecha_entrega = None
+            servicio.save(update_fields=['estado', 'fecha_entrega', 'updated_at'])
+            return Response(ServicioTecnicoSerializer(servicio).data)
+
         secuencia = {
             'Recibido': 'En Reparación',
             'En Reparación': 'Para Retirar',
