@@ -38,7 +38,6 @@ export function useAlmacenes() {
   }, [searchInput]);
 
   useEffect(() => {
-    if (!isSuperAdmin) return;
     let active = true;
     sucursalesApi
       .list({ page: 1 })
@@ -51,7 +50,7 @@ export function useAlmacenes() {
     return () => {
       active = false;
     };
-  }, [isSuperAdmin]);
+  }, []);
 
   const fetchAlmacenes = useCallback(async () => {
     abortRef.current?.abort();

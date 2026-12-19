@@ -22,6 +22,16 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             raise serializers.ValidationError(
                 {'detail': 'Esta cuenta ha sido desactivada. Contacte al administrador.'}
             )
+
+        # Verificar que la sucursal asignada esté activa (excepto Super Admin)
+        if (
+            self.user.id_rol.numero_rol != 1
+            and self.user.id_sucursal is not None
+            and not self.user.id_sucursal.activo
+        ):
+            raise serializers.ValidationError(
+                {'detail': 'La sucursal asignada a esta cuenta se encuentra desactivada.'}
+            )
         
         return data
 
@@ -94,6 +104,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'fecha_jornada',
             'hora_apertura',
             'monto_inicial',
+            'monto_inicial_qr',
+            'monto_inicial_transferencia',
             'observaciones',
             'estado',
             'fecha_cierre',
@@ -131,7 +143,17 @@ class CajaInicioSerializer(serializers.ModelSerializer):
 
     def validate_monto_inicial(self, value):
         if value < 0:
-            raise serializers.ValidationError('El monto inicial no puede ser negativo.')
+            raise serializers.ValidationError('El monto inicial en efectivo no puede ser negativo.')
+        return value
+
+    def validate_monto_inicial_qr(self, value):
+        if value < 0:
+            raise serializers.ValidationError('El saldo inicial en Banca Móvil / QR no puede ser negativo.')
+        return value
+
+    def validate_monto_inicial_transferencia(self, value):
+        if value < 0:
+            raise serializers.ValidationError('El saldo inicial en Transferencia / Banco no puede ser negativo.')
         return value
 
 
@@ -325,6 +347,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'fecha_jornada',
             'hora_apertura',
             'monto_inicial',
+            'monto_inicial_qr',
+            'monto_inicial_transferencia',
             'observaciones',
             'estado',
             'fecha_cierre',
@@ -362,7 +386,17 @@ class CajaInicioSerializer(serializers.ModelSerializer):
 
     def validate_monto_inicial(self, value):
         if value < 0:
-            raise serializers.ValidationError('El monto inicial no puede ser negativo.')
+            raise serializers.ValidationError('El monto inicial en efectivo no puede ser negativo.')
+        return value
+
+    def validate_monto_inicial_qr(self, value):
+        if value < 0:
+            raise serializers.ValidationError('El saldo inicial en Banca Móvil / QR no puede ser negativo.')
+        return value
+
+    def validate_monto_inicial_transferencia(self, value):
+        if value < 0:
+            raise serializers.ValidationError('El saldo inicial en Transferencia / Banco no puede ser negativo.')
         return value
 
 
@@ -875,6 +909,8 @@ class CajaInicioSerializer(serializers.ModelSerializer):
             'fecha_jornada',
             'hora_apertura',
             'monto_inicial',
+            'monto_inicial_qr',
+            'monto_inicial_transferencia',
             'observaciones',
             'estado',
             'fecha_cierre',
@@ -912,7 +948,17 @@ class CajaInicioSerializer(serializers.ModelSerializer):
 
     def validate_monto_inicial(self, value):
         if value < 0:
-            raise serializers.ValidationError('El monto inicial no puede ser negativo.')
+            raise serializers.ValidationError('El monto inicial en efectivo no puede ser negativo.')
+        return value
+
+    def validate_monto_inicial_qr(self, value):
+        if value < 0:
+            raise serializers.ValidationError('El saldo inicial en Banca Móvil / QR no puede ser negativo.')
+        return value
+
+    def validate_monto_inicial_transferencia(self, value):
+        if value < 0:
+            raise serializers.ValidationError('El saldo inicial en Transferencia / Banco no puede ser negativo.')
         return value
 
 

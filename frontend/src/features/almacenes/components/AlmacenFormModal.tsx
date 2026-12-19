@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AxiosError } from 'axios';
-import { Warehouse, X } from 'lucide-react';
+import { Lock, Warehouse, X } from 'lucide-react';
 import { almacenesApi } from '@/features/almacenes/api/almacenesApi';
 import type {
   Almacen,
@@ -31,7 +31,6 @@ export function AlmacenFormModal({
   onSaved,
 }: AlmacenFormModalProps) {
   const [nombre, setNombre] = useState('');
-  const [ubicacion, setUbicacion] = useState('');
   const [idSucursal, setIdSucursal] = useState('');
   const [esPrincipal, setEsPrincipal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -42,12 +41,10 @@ export function AlmacenFormModal({
     setErrorMsg(null);
     if (editingAlmacen) {
       setNombre(editingAlmacen.nombre);
-      setUbicacion(editingAlmacen.ubicacion || '');
       setIdSucursal(String(editingAlmacen.id_sucursal));
       setEsPrincipal(editingAlmacen.es_principal);
     } else {
       setNombre('');
-      setUbicacion('');
       setIdSucursal(
         !isSuperAdmin && userSucursalId ? String(userSucursalId) : '',
       );
@@ -56,6 +53,18 @@ export function AlmacenFormModal({
   }, [isOpen, editingAlmacen, isSuperAdmin, userSucursalId]);
 
   if (!isOpen) return null;
+
+  const targetSucursalId =
+    idSucursal || (!isSuperAdmin && userSucursalId ? String(userSucursalId) : '');
+  const sucursalSeleccionada = sucursales.find(
+    (s) => String(s.id_sucursal) === targetSucursalId,
+  );
+  const ubicacionAutomatica =
+    sucursalSeleccionada?.direccion ||
+    editingAlmacen?.ubicacion ||
+    (targetSucursalId
+      ? 'Sin dirección registrada en la sucursal'
+      : 'Selecciona una sucursal para cargar su dirección');
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -68,7 +77,6 @@ export function AlmacenFormModal({
 
     const payload: AlmacenPayload = {
       nombre: nombre.trim(),
-      ubicacion: ubicacion.trim() || undefined,
       es_principal: esPrincipal,
       ...(isSuperAdmin && idSucursal ? { id_sucursal: Number(idSucursal) } : {}),
     };
@@ -168,16 +176,20 @@ export function AlmacenFormModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Ubicación / Referencia (Opcional)
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Lock className="h-3.5 w-3.5 text-slate-400" />
+              Ubicación (Dirección de la Sucursal)
             </label>
             <input
               type="text"
-              value={ubicacion}
-              onChange={(e) => setUbicacion(e.target.value)}
-              placeholder="Ej: Planta baja, Segundo piso, Estante A..."
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              readOnly
+              disabled
+              value={ubicacionAutomatica}
+              className="w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-600 outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
             />
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Se obtiene automáticamente de Gestión de Sucursales (no editable).
+            </p>
           </div>
 
           <label className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-200">

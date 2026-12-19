@@ -41,16 +41,16 @@ frontend/src/
     ├── dashboard/                  # 4 KPIs, 4 gráficos Chart.js (Día/Mes), últimas operaciones
     ├── profile/                    # Modal de Perfil y Ajustes (usuario, contraseña, sucursal)
     ├── productos/                  # Productos e Inventario unificado (stock ilimitado, fotos/cámara)
-    ├── almacenes/                  # CRUD de Almacenes por sucursal
+    ├── almacenes/                  # CRUD de Almacenes (ubicación automática) + Ingreso, Cambio de Almacén y Ajuste
     ├── categorias/                 # Categorías de Productos y Categorías de Servicios
-    ├── caja/                       # Caja Inicio (sucursal bloqueada p/ roles, selector p/ Super Admin), Arqueo, Ingresos y Egresos
+    ├── caja/                       # Caja Inicio (saldos Efec./QR/Transf.), Arqueo, Ingresos y Egresos
     ├── ventas/                     # POS en 2 paneles, pagos Efectivo/QR/Mixto, boletas panorámicas
     ├── servicios_tecnicos/         # Flujo secuencial (libre p/ Super Admin), bloqueo de cobro, insumos múltiples y boletas
     ├── clientes/                   # CRUD con búsqueda server-side y soft delete
     ├── reportes_servicios/         # KPIs, 5 gráficos, tabla de insumos/utilidad, anulados en rojo y PDF/Excel
     ├── reportes_ventas/            # KPIs, 6 gráficos Chart.js y exportación PDF/Excel
-    ├── reportes_cobranzas/         # Cobranzas y Egresos (Desde/Hasta, sucursal, PDF/Excel)
-    ├── reportes_inventario/        # Kardex: Ingresos, Cambios de Almacén, Ajustes y PDF/Excel
+    ├── reportes_cobranzas/         # Reporte Cobranzas y Egresos de Caja (Desde/Hasta, sucursal, PDF/Excel)
+    ├── reportes_inventario/        # Kardex (solo consulta, auditoría y exportación PDF/Excel)
     ├── sucursales/                 # CRUD con búsqueda server-side y soft delete
     └── usuarios/                   # Usuarios y Roles unificado (roles de solo lectura)
 ```
@@ -77,7 +77,7 @@ frontend/src/
 | `/usuarios` | Usuarios y Roles (unificado; `/roles` redirige aquí) | ✅ Implementado |
 | `/reportes-servicios` | Reportes de Servicios Técnicos | ✅ Implementado |
 | `/reportes-ventas` | Reportes de Ventas | ✅ Implementado |
-| `/reportes-cobranzas` | Cobranzas y Egresos de Caja | ✅ Implementado |
+| `/reportes-cobranzas` | Reporte Cobranzas y Egresos de Caja | ✅ Implementado |
 | `/reportes-inventario` | Reportes e Historial de Inventario (Kardex) | ✅ Implementado |
 
 ---

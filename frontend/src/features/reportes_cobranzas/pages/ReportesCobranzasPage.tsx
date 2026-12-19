@@ -28,7 +28,7 @@ export function ReportesCobranzasPage() {
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-bold text-slate-900 dark:text-slate-100">
             <Banknote className="h-6 w-6 text-blue-600" />
-            Cobranzas y Egresos de Caja
+            Reporte Cobranzas y Egresos de Caja
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             Reporte por rango de fechas (por defecto del día), salidas de dinero

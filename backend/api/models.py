@@ -500,6 +500,8 @@ class CajaInicio(models.Model):
     fecha_jornada = models.DateField(default=timezone.localdate)
     hora_apertura = models.DateTimeField(auto_now_add=True)
     monto_inicial = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    monto_inicial_qr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    monto_inicial_transferencia = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     observaciones = models.TextField(blank=True, null=True)
     estado = models.CharField(max_length=15, choices=ESTADO_CHOICES, default='Abierta')
     fecha_cierre = models.DateTimeField(null=True, blank=True)

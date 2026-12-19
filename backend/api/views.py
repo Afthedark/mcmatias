@@ -95,15 +95,25 @@ class SucursalViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        # Super Admin ve todo
+        incluir_inactivas = (
+            self.request.query_params.get('incluir_inactivas', 'false').lower() == 'true'
+        )
+        # Super Admin ve todas (en listado solo activas salvo ?incluir_inactivas=true)
         if user.id_rol.numero_rol == 1:
-            return Sucursal.objects.all().order_by('pk')
-        # Otros solo ven su sucursal
-        return Sucursal.objects.filter(pk=user.id_sucursal.pk).order_by('pk')
+            qs = Sucursal.objects.all().order_by('pk')
+            if self.action == 'list' and not incluir_inactivas:
+                qs = qs.filter(activo=True)
+            return qs
+        # Otros solo ven su sucursal si está activa
+        return Sucursal.objects.filter(pk=user.id_sucursal.pk, activo=True).order_by('pk')
 
     def perform_create(self, serializer):
         sucursal = serializer.save()
         get_or_create_almacen_principal(sucursal)
+
+    def perform_update(self, serializer):
+        sucursal = serializer.save()
+        Almacen.objects.filter(id_sucursal=sucursal).update(ubicacion=sucursal.direccion or '')
 
     def destroy(self, request, *args, **kwargs):
         """Soft delete: desactiva la sucursal en lugar de eliminarla físicamente."""
@@ -1331,11 +1341,18 @@ class CajaInicioViewSet(viewsets.ModelViewSet):
                 ingresos_efectivo += ing.monto or Decimal('0')
 
         monto_inicial = caja.monto_inicial or Decimal('0')
+        monto_inicial_qr = caja.monto_inicial_qr or Decimal('0')
+        monto_inicial_transferencia = caja.monto_inicial_transferencia or Decimal('0')
+        total_inicial_global = monto_inicial + monto_inicial_qr + monto_inicial_transferencia
+
         efectivo_esperado = monto_inicial + ventas_efectivo + servicios_efectivo + ingresos_efectivo - egresos_efectivo
-        total_qr = ventas_qr + servicios_qr + ingresos_qr - egresos_qr
+        total_qr = monto_inicial_qr + ventas_qr + servicios_qr + ingresos_qr - egresos_qr
 
         return {
             'monto_inicial': float(monto_inicial),
+            'monto_inicial_qr': float(monto_inicial_qr),
+            'monto_inicial_transferencia': float(monto_inicial_transferencia),
+            'total_inicial_global': float(total_inicial_global),
             'ventas_efectivo': float(ventas_efectivo),
             'ventas_qr': float(ventas_qr),
             'servicios_efectivo': float(servicios_efectivo),
@@ -1873,7 +1890,7 @@ class AlmacenViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = super().get_queryset()
+        qs = super().get_queryset().filter(id_sucursal__activo=True)
 
         incluir_inactivos = self.request.query_params.get('incluir_inactivos', 'false').lower() == 'true'
         if self.action == 'list' and not incluir_inactivos:
@@ -1901,12 +1918,15 @@ class AlmacenViewSet(viewsets.ModelViewSet):
 
         if not sucursal:
             raise serializers.ValidationError({'id_sucursal': 'No se pudo determinar la sucursal.'})
+        if not sucursal.activo:
+            raise serializers.ValidationError({'id_sucursal': 'No se puede registrar un almacén en una sucursal desactivada.'})
 
-        almacen = serializer.save(id_sucursal=sucursal)
+        almacen = serializer.save(id_sucursal=sucursal, ubicacion=sucursal.direccion or '')
         self._sync_principal(almacen)
 
     def perform_update(self, serializer):
-        almacen = serializer.save()
+        sucursal = serializer.validated_data.get('id_sucursal', serializer.instance.id_sucursal)
+        almacen = serializer.save(ubicacion=sucursal.direccion or '')
         self._sync_principal(almacen)
 
     def destroy(self, request, *args, **kwargs):

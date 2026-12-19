@@ -1,16 +1,12 @@
 import {
-  ArrowLeftRight,
   FileSpreadsheet,
   FileText,
   Filter,
-  PackagePlus,
   Search,
-  Sliders,
   X,
 } from 'lucide-react';
 import type {
   MovimientosFilters,
-  OperacionInventarioModo,
   ReportExportFormat,
 } from '@/features/reportes_inventario/types/movimientos.types';
 import type { Sucursal } from '@/features/sucursales/types/sucursal.types';
@@ -26,7 +22,6 @@ interface MovimientosFiltrosProps {
     key: K,
     value: MovimientosFilters[K],
   ) => void;
-  onOpenOperacion: (mode: OperacionInventarioModo) => void;
   onDownload: (format: ReportExportFormat) => void;
 }
 
@@ -38,65 +33,33 @@ export function MovimientosFiltros({
   downloadingFormat,
   onChangeSearch,
   onUpdateFilter,
-  onOpenOperacion,
   onDownload,
 }: MovimientosFiltrosProps) {
   return (
     <div className="space-y-4">
-      {/* Botones de Operaciones de Inventario + Exportación */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => onOpenOperacion('ingreso')}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
-          >
-            <PackagePlus className="h-4 w-4" />
-            Registrar Ingreso
-          </button>
+      {/* Exportación */}
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <button
+          type="button"
+          disabled={downloadingFormat !== null}
+          onClick={() => onDownload('pdf')}
+          className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-60"
+        >
+          <FileText className="h-4 w-4" />
+          {downloadingFormat === 'pdf' ? 'Generando PDF...' : 'Exportar PDF'}
+        </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenOperacion('transferencia')}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
-          >
-            <ArrowLeftRight className="h-4 w-4" />
-            Cambio de Almacén
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenOperacion('ajuste')}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-amber-700"
-          >
-            <Sliders className="h-4 w-4" />
-            Ajuste de Inventario
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={downloadingFormat !== null}
-            onClick={() => onDownload('pdf')}
-            className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-60"
-          >
-            <FileText className="h-4 w-4" />
-            {downloadingFormat === 'pdf' ? 'Generando PDF...' : 'Exportar PDF'}
-          </button>
-
-          <button
-            type="button"
-            disabled={downloadingFormat !== null}
-            onClick={() => onDownload('excel')}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
-          >
-            <FileSpreadsheet className="h-4 w-4" />
-            {downloadingFormat === 'excel'
-              ? 'Generando Excel...'
-              : 'Exportar Excel'}
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={downloadingFormat !== null}
+          onClick={() => onDownload('excel')}
+          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+        >
+          <FileSpreadsheet className="h-4 w-4" />
+          {downloadingFormat === 'excel'
+            ? 'Generando Excel...'
+            : 'Exportar Excel'}
+        </button>
       </div>
 
       {/* Filtros */}

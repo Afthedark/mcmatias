@@ -1226,7 +1226,7 @@ class ReporteCobranzasPDFView(CobranzasBaseView):
 
         elements.append(
             Paragraph(
-                f"Reporte de Cobranzas y Egresos ({payload['etiqueta_periodo']})",
+                f"Reporte Cobranzas y Egresos de Caja ({payload['etiqueta_periodo']})",
                 styles['Title'],
             )
         )
@@ -1335,7 +1335,7 @@ class ReporteCobranzasExcelView(CobranzasBaseView):
 
         # Título principal
         ws.merge_cells('A1:J1')
-        ws['A1'] = 'MULTICENTRO MATIAS — REPORTE DE COBRANZAS Y EGRESOS'
+        ws['A1'] = 'MULTICENTRO MATIAS — REPORTE COBRANZAS Y EGRESOS DE CAJA'
         ws['A1'].font = font_title
         ws['A1'].fill = fill_title
         ws['A1'].alignment = Alignment(horizontal='center', vertical='center')

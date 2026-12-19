@@ -36,6 +36,7 @@ export function useSucursales() {
       const res = await sucursalesApi.list({
         page,
         search,
+        incluirInactivas: true,
         signal: controller.signal,
       });
       setSucursales(res.results ?? []);

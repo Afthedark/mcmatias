@@ -71,7 +71,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
       { path: '/reportes-ventas', label: 'Reportes Ventas', icon: BarChart3 },
       {
         path: '/reportes-cobranzas',
-        label: 'Cobranzas y Egresos',
+        label: 'Reporte Cobranzas y Egresos de Caja',
         icon: Banknote,
       },
       {

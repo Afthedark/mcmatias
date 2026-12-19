@@ -1,9 +1,19 @@
 import { useState } from 'react';
-import { Plus, Search, Warehouse, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  PackagePlus,
+  Plus,
+  Search,
+  Sliders,
+  Warehouse,
+  X,
+} from 'lucide-react';
 import { AlmacenFormModal } from '@/features/almacenes/components/AlmacenFormModal';
 import { AlmacenesTable } from '@/features/almacenes/components/AlmacenesTable';
 import { useAlmacenes } from '@/features/almacenes/hooks/useAlmacenes';
 import type { Almacen } from '@/features/almacenes/types/almacen.types';
+import { MovimientoFormModal } from '@/features/reportes_inventario/components/MovimientoFormModal';
+import type { OperacionInventarioModo } from '@/features/reportes_inventario/types/movimientos.types';
 import { Loader } from '@/shared/components/Loader';
 import { Pagination } from '@/shared/components/Pagination';
 
@@ -29,6 +39,8 @@ export function AlmacenesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAlmacen, setEditingAlmacen] = useState<Almacen | null>(null);
+  const [operacionMode, setOperacionMode] =
+    useState<OperacionInventarioModo | null>(null);
 
   return (
     <div className="space-y-6">
@@ -43,17 +55,46 @@ export function AlmacenesPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingAlmacen(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          Nuevo Almacén
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setOperacionMode('ingreso')}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+          >
+            <PackagePlus className="h-4 w-4" />
+            Registrar Ingreso
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOperacionMode('transferencia')}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-sky-700"
+          >
+            <ArrowLeftRight className="h-4 w-4" />
+            Cambio de Almacén
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOperacionMode('ajuste')}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-amber-700"
+          >
+            <Sliders className="h-4 w-4" />
+            Ajuste de Inventario
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingAlmacen(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Nuevo Almacén
+          </button>
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -126,6 +167,16 @@ export function AlmacenesPage() {
         userSucursalId={userSucursalId}
         sucursales={sucursales}
         onClose={() => setModalOpen(false)}
+        onSaved={() => void reload()}
+      />
+
+      <MovimientoFormModal
+        mode={operacionMode}
+        isSuperAdmin={isSuperAdmin}
+        userSucursalId={userSucursalId}
+        sucursales={sucursales}
+        almacenes={almacenes}
+        onClose={() => setOperacionMode(null)}
         onSaved={() => void reload()}
       />
     </div>

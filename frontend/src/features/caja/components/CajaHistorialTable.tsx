@@ -86,7 +86,24 @@ export function CajaHistorialTable({
                   {caja.nombre_usuario}
                 </td>
                 <td className="px-4 py-3 text-right font-semibold text-slate-900 dark:text-slate-100">
-                  {formatCurrency(caja.monto_inicial)}
+                  <div>{formatCurrency(caja.monto_inicial)}</div>
+                  {(Number(caja.monto_inicial_qr || 0) > 0 ||
+                    Number(caja.monto_inicial_transferencia || 0) > 0) && (
+                    <div className="mt-0.5 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                      {Number(caja.monto_inicial_qr || 0) > 0 && (
+                        <span>QR: {formatCurrency(caja.monto_inicial_qr || 0)}</span>
+                      )}
+                      {Number(caja.monto_inicial_qr || 0) > 0 &&
+                        Number(caja.monto_inicial_transferencia || 0) > 0 && (
+                          <span> • </span>
+                        )}
+                      {Number(caja.monto_inicial_transferencia || 0) > 0 && (
+                        <span>
+                          Transf: {formatCurrency(caja.monto_inicial_transferencia || 0)}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
                   {caja.monto_esperado !== null &&

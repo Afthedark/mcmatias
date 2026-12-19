@@ -1,20 +1,15 @@
-import { useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
-import { MovimientoFormModal } from '@/features/reportes_inventario/components/MovimientoFormModal';
 import { MovimientosFiltros } from '@/features/reportes_inventario/components/MovimientosFiltros';
 import { MovimientosKpis } from '@/features/reportes_inventario/components/MovimientosKpis';
 import { MovimientosTable } from '@/features/reportes_inventario/components/MovimientosTable';
 import { useMovimientosInventario } from '@/features/reportes_inventario/hooks/useMovimientosInventario';
-import type { OperacionInventarioModo } from '@/features/reportes_inventario/types/movimientos.types';
 import { Loader } from '@/shared/components/Loader';
 import { Pagination } from '@/shared/components/Pagination';
 
 export function ReportesInventarioPage() {
   const {
-    user,
     isSuperAdmin,
     sucursales,
-    almacenes,
     filters,
     movimientos,
     resumen,
@@ -27,13 +22,8 @@ export function ReportesInventarioPage() {
     setCurrentPage,
     setSearchInput,
     updateFilter,
-    reload,
     downloadReport,
   } = useMovimientosInventario();
-
-  const [modalMode, setModalMode] = useState<OperacionInventarioModo | null>(
-    null,
-  );
 
   return (
     <div className="space-y-6">
@@ -43,8 +33,7 @@ export function ReportesInventarioPage() {
           Reportes e Historial de Inventario (Kardex)
         </h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Ingresos de mercadería, cambios de almacén entre sucursales, ajustes
-          de stock y trazabilidad de ventas
+          Consulta histórica, auditoría de movimientos de stock y exportación PDF/Excel
         </p>
       </div>
 
@@ -56,7 +45,6 @@ export function ReportesInventarioPage() {
         downloadingFormat={downloadingFormat}
         onChangeSearch={setSearchInput}
         onUpdateFilter={updateFilter}
-        onOpenOperacion={setModalMode}
         onDownload={(fmt) => void downloadReport(fmt)}
       />
 
@@ -90,16 +78,6 @@ export function ReportesInventarioPage() {
           disabled={loading}
         />
       </div>
-
-      <MovimientoFormModal
-        mode={modalMode}
-        isSuperAdmin={isSuperAdmin}
-        userSucursalId={user?.id_sucursal ?? null}
-        sucursales={sucursales}
-        almacenes={almacenes}
-        onClose={() => setModalMode(null)}
-        onSaved={() => void reload()}
-      />
     </div>
   );
 }

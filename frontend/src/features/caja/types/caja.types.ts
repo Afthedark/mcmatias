@@ -9,6 +9,8 @@ export interface CajaInicio {
   fecha_jornada: string;
   hora_apertura: string;
   monto_inicial: string | number;
+  monto_inicial_qr?: string | number;
+  monto_inicial_transferencia?: string | number;
   observaciones: string | null;
   estado: EstadoCaja;
   fecha_cierre: string | null;
@@ -27,6 +29,9 @@ export interface CajaInicio {
 
 export interface CajaArqueoResumen {
   monto_inicial: number;
+  monto_inicial_qr?: number;
+  monto_inicial_transferencia?: number;
+  total_inicial_global?: number;
   ventas_efectivo: number;
   ventas_qr: number;
   servicios_efectivo: number;
@@ -51,6 +56,8 @@ export interface CajaEstadoActual {
 
 export interface CajaInicioCreatePayload {
   monto_inicial: number;
+  monto_inicial_qr?: number;
+  monto_inicial_transferencia?: number;
   observaciones?: string;
   id_sucursal?: number;
 }

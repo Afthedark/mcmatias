@@ -46,7 +46,7 @@ export function CobranzasFiltros({
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Filtros de Cobranzas y Egresos
+              Filtros de Reporte Cobranzas y Egresos de Caja
             </h2>
           </div>
 

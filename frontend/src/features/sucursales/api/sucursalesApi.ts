@@ -10,11 +10,15 @@ export const sucursalesApi = {
   async list({
     page,
     search,
+    incluirInactivas,
     signal,
   }: SucursalesListParams): Promise<PaginatedResponse<Sucursal>> {
     const params: Record<string, string | number> = { page };
     if (search && search.trim()) {
       params.search = search.trim();
+    }
+    if (incluirInactivas) {
+      params.incluir_inactivas = 'true';
     }
     const { data } = await axiosClient.get<PaginatedResponse<Sucursal>>(
       '/sucursales/',

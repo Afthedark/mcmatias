@@ -18,5 +18,6 @@ export interface SucursalPayload {
 export interface SucursalesListParams {
   page: number;
   search?: string;
+  incluirInactivas?: boolean;
   signal?: AbortSignal;
 }

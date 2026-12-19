@@ -3,9 +3,11 @@ import type { FormEvent } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Banknote,
   Calculator,
   CheckCircle2,
   Clock,
+  Landmark,
   Lock,
   PlayCircle,
   QrCode,
@@ -60,6 +62,8 @@ export function CajaAperturaCard({
   onEgresoCreated,
 }: CajaAperturaCardProps) {
   const [montoInicial, setMontoInicial] = useState('');
+  const [montoInicialQr, setMontoInicialQr] = useState('');
+  const [montoInicialTransf, setMontoInicialTransf] = useState('');
   const [observaciones, setObservaciones] = useState('');
   const [montoCierre, setMontoCierre] = useState('');
   const [obsCierre, setObsCierre] = useState('');
@@ -69,17 +73,33 @@ export function CajaAperturaCard({
   const handleAbrir = async (e: FormEvent) => {
     e.preventDefault();
     const numeric = Number(montoInicial);
+    const qrNum = montoInicialQr.trim() === '' ? 0 : Number(montoInicialQr);
+    const transfNum =
+      montoInicialTransf.trim() === '' ? 0 : Number(montoInicialTransf);
+
     if (montoInicial.trim() === '' || Number.isNaN(numeric) || numeric < 0) {
-      showToast('Ingresa un monto inicial válido (0 o mayor)', 'warning');
+      showToast('Ingresa un monto inicial en efectivo válido (0 o mayor)', 'warning');
+      return;
+    }
+    if (Number.isNaN(qrNum) || qrNum < 0) {
+      showToast('El saldo inicial en Banca Móvil / QR no puede ser negativo', 'warning');
+      return;
+    }
+    if (Number.isNaN(transfNum) || transfNum < 0) {
+      showToast('El saldo inicial en Transferencia / Banco no puede ser negativo', 'warning');
       return;
     }
 
     const ok = await onAbrirCaja({
       monto_inicial: numeric,
+      monto_inicial_qr: qrNum,
+      monto_inicial_transferencia: transfNum,
       observaciones: observaciones.trim() || undefined,
     });
     if (ok) {
       setMontoInicial('');
+      setMontoInicialQr('');
+      setMontoInicialTransf('');
       setObservaciones('');
     }
   };
@@ -135,7 +155,14 @@ export function CajaAperturaCard({
           </div>
         </div>
 
-        {isSuperAdmin && sucursales.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!estadoActual.abierta && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              <Clock className="h-3.5 w-3.5" />
+              Pendiente de Apertura
+            </span>
+          )}
+          {isSuperAdmin && sucursales.length > 0 ? (
           <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800">
             <Store className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             <select
@@ -165,6 +192,7 @@ export function CajaAperturaCard({
             <span>{user?.nombre_sucursal || 'Sucursal Asignada'}</span>
           </div>
         )}
+        </div>
       </div>
 
       {estadoActual.abierta && estadoActual.caja ? (
@@ -233,10 +261,17 @@ export function CajaAperturaCard({
                 <Wallet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 <div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Monto Inicial
+                    Saldos Iniciales (Efec. / QR / Transf.)
                   </p>
-                  <p className="text-base font-bold text-emerald-700 dark:text-emerald-300">
+                  <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
                     {formatCurrency(estadoActual.caja.monto_inicial)}
+                    {(Number(estadoActual.caja.monto_inicial_qr || 0) > 0 ||
+                      Number(estadoActual.caja.monto_inicial_transferencia || 0) > 0) && (
+                      <span className="ml-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                        • QR: {formatCurrency(estadoActual.caja.monto_inicial_qr || 0)} • Transf:{' '}
+                        {formatCurrency(estadoActual.caja.monto_inicial_transferencia || 0)}
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -291,14 +326,28 @@ export function CajaAperturaCard({
                     </div>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:bg-indigo-500/10 dark:text-indigo-200">
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <QrCode className="h-3.5 w-3.5" />
-                      Ingresos por QR (Ventas + Servicios)
-                    </span>
-                    <span className="font-bold">
-                      {formatCurrency(resumen.total_qr)}
-                    </span>
+                  <div className="mt-2 space-y-1.5 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:bg-indigo-500/10 dark:text-indigo-200">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <QrCode className="h-3.5 w-3.5" />
+                        Banca Móvil / QR (Inicial + Movimientos)
+                      </span>
+                      <span className="font-bold">
+                        {formatCurrency(resumen.total_qr)}
+                      </span>
+                    </div>
+                    {Number(resumen.monto_inicial_qr || 0) > 0 && (
+                      <div className="flex justify-between text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                        <span>Saldo inicial QR incluido:</span>
+                        <span>{formatCurrency(resumen.monto_inicial_qr || 0)}</span>
+                      </div>
+                    )}
+                    {Number(resumen.monto_inicial_transferencia || 0) > 0 && (
+                      <div className="flex justify-between border-t border-indigo-200/70 pt-1 text-[11px] font-medium dark:border-indigo-500/20">
+                        <span>Saldo inicial Transferencia / Banco:</span>
+                        <span>{formatCurrency(resumen.monto_inicial_transferencia || 0)}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -409,40 +458,141 @@ export function CajaAperturaCard({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="montoInicial"
-                className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
-              >
-                Monto Inicial en Caja (Bs) *
-              </label>
-              <input
-                id="montoInicial"
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={montoInicial}
-                onChange={(e) => setMontoInicial(e.target.value)}
-                placeholder="0.00"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {QUICK_AMOUNTS.map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setMontoInicial(String(amt))}
-                    className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                  >
-                    Bs {amt}
-                  </button>
-                ))}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/30">
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  Saldos Iniciales al Abrir Jornada
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Detalla el efectivo físico en caja y los saldos previos en banca móvil (QR) o cuenta bancaria para transferencias.
+                </p>
+              </div>
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs dark:border-blue-500/30 dark:bg-blue-500/10">
+                <span className="text-slate-600 dark:text-slate-300">
+                  Efec: {formatCurrency(Number(montoInicial || 0) || 0)} + QR:{' '}
+                  {formatCurrency(Number(montoInicialQr || 0) || 0)} + Transf:{' '}
+                  {formatCurrency(Number(montoInicialTransf || 0) || 0)}
+                </span>
+                <span className="font-bold text-blue-700 dark:text-blue-300">
+                  = Total:{' '}
+                  {formatCurrency(
+                    (Number(montoInicial || 0) || 0) +
+                      (Number(montoInicialQr || 0) || 0) +
+                      (Number(montoInicialTransf || 0) || 0),
+                  )}
+                </span>
               </div>
             </div>
 
-            <div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {/* Tarjeta 1: Efectivo */}
+              <div className="rounded-xl border border-emerald-200 bg-white p-3.5 shadow-2xs dark:border-emerald-500/25 dark:bg-slate-900">
+                <label
+                  htmlFor="montoInicial"
+                  className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                    <Banknote className="h-4 w-4" />
+                  </span>
+                  Efectivo en Caja *
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    Bs
+                  </span>
+                  <input
+                    id="montoInicial"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={montoInicial}
+                    onChange={(e) => setMontoInicial(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50/50 py-2 pr-3 pl-9 text-base font-bold text-slate-900 outline-none [appearance:textfield] focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {QUICK_AMOUNTS.map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setMontoInicial(String(amt))}
+                      className="rounded-md border border-emerald-200 bg-emerald-50/60 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+                    >
+                      Bs {amt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tarjeta 2: Banca Móvil / QR */}
+              <div className="rounded-xl border border-indigo-200 bg-white p-3.5 shadow-2xs dark:border-indigo-500/25 dark:bg-slate-900">
+                <label
+                  htmlFor="montoInicialQr"
+                  className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                    <QrCode className="h-4 w-4" />
+                  </span>
+                  Banca Móvil / QR
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                    Bs
+                  </span>
+                  <input
+                    id="montoInicialQr"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={montoInicialQr}
+                    onChange={(e) => setMontoInicialQr(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50/50 py-2 pr-3 pl-9 text-base font-bold text-slate-900 outline-none [appearance:textfield] focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  Saldo previo disponible en aplicación / QR al iniciar turno.
+                </p>
+              </div>
+
+              {/* Tarjeta 3: Transferencia / Banco */}
+              <div className="rounded-xl border border-violet-200 bg-white p-3.5 shadow-2xs dark:border-violet-500/25 dark:bg-slate-900">
+                <label
+                  htmlFor="montoInicialTransf"
+                  className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400">
+                    <Landmark className="h-4 w-4" />
+                  </span>
+                  Transferencia / Banco
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-violet-600 dark:text-violet-400">
+                    Bs
+                  </span>
+                  <input
+                    id="montoInicialTransf"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={montoInicialTransf}
+                    onChange={(e) => setMontoInicialTransf(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50/50 py-2 pr-3 pl-9 text-base font-bold text-slate-900 outline-none [appearance:textfield] focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  Saldo previo en cuenta bancaria para transferencias con comisión.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4 md:flex-row md:items-end">
+            <div className="flex-1">
               <label
                 htmlFor="cajaObservaciones"
                 className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
@@ -451,20 +601,18 @@ export function CajaAperturaCard({
               </label>
               <textarea
                 id="cajaObservaciones"
-                rows={3}
+                rows={2}
                 value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)}
-                placeholder="Ej: Fondo de cambio en billetes menores, novedad al abrir..."
-                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                placeholder="Ej: Fondo de cambio en billetes menores, saldo previo en banco..."
+                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
             </div>
-          </div>
 
-          <div className="flex justify-end">
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
             >
               <PlayCircle className="h-4 w-4" />
               {submitting ? 'Registrando...' : 'Iniciar Jornada (Abrir Caja)'}
